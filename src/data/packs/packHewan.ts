@@ -1,0 +1,43 @@
+import type { WordPack } from '../../types/game';
+
+export const PACK_HEWAN: WordPack = {
+  id: 'hewan',
+  title: 'Hewan & Satwa Nusantara',
+  description: '30 satwa Indonesia & hewan akrab keluarga (15 SD, 15 SMP).',
+  isBuiltIn: true,
+  schemaVersion: 1,
+  items: [
+    // 15 SD
+    { id: 'hw-01', word: 'KUCING', display: 'Kucing', category: 'Hewan', ageTier: 'SD', emoji: '🐱', hint: 'Hewan peliharaan yang suka mengeong dan berbulu lembut.', choices: ['Kucing', 'Kelinci', 'Hamster', 'Rubah'] },
+    { id: 'hw-02', word: 'AYAM', display: 'Ayam', category: 'Hewan', ageTier: 'SD', emoji: '🐔', hint: 'Berkokok di pagi hari dan menghasilkan telur.', choices: ['Ayam', 'Bebek', 'Angsa', 'Merpati'] },
+    { id: 'hw-03', word: 'BEBEK', display: 'Bebek', category: 'Hewan', ageTier: 'SD', emoji: '🦆', hint: 'Punya paruh lebar, kaki berselaput, dan suka berenang.', choices: ['Bebek', 'Ayam', 'Pelikan', 'Bangau'] },
+    { id: 'hw-04', word: 'GAJAH', display: 'Gajah', category: 'Hewan', ageTier: 'SD', emoji: '🐘', hint: 'Hewan darat terbesar dengan belalai panjang.', choices: ['Gajah', 'Badak', 'Kuda Nil', 'Tapir'] },
+    { id: 'hw-05', word: 'SAPI', display: 'Sapi', category: 'Hewan', ageTier: 'SD', emoji: '🐄', hint: 'Menghasilkan susu segar dan bersuara moo.', choices: ['Sapi', 'Kambing', 'Kerbau', 'Domba'] },
+    { id: 'hw-06', word: 'KAMBING', display: 'Kambing', category: 'Hewan', ageTier: 'SD', emoji: '🐐', hint: 'Hewan pemakan rumput yang bersuara mbek.', choices: ['Kambing', 'Sapi', 'Rusa', 'Kelinci'] },
+    { id: 'hw-07', word: 'KELINCI', display: 'Kelinci', category: 'Hewan', ageTier: 'SD', emoji: '🐰', hint: 'Bertelinga panjang dan suka melompat mencari wortel.', choices: ['Kelinci', 'Hamster', 'Tupai', 'Kucing'] },
+    { id: 'hw-08', word: 'MONYET', display: 'Monyet', category: 'Hewan', ageTier: 'SD', emoji: '🐒', hint: 'Lincah memanjat pohon dan sangat suka pisang.', choices: ['Monyet', 'Tupai', 'Kukang', 'Bekantan'] },
+    { id: 'hw-09', word: 'JERAPAH', display: 'Jerapah', category: 'Hewan', ageTier: 'SD', emoji: '🦒', hint: 'Lehernya sangat panjang untuk makan daun tinggi.', choices: ['Jerapah', 'Unta', 'Zebra', 'Rusa'] },
+    { id: 'hw-10', word: 'SINGA', display: 'Singa', category: 'Hewan', ageTier: 'SD', emoji: '🦁', hint: 'Dijuluki raja hutan dengan surai lebat di kepala.', choices: ['Singa', 'Harimau', 'Citah', 'Serigala'] },
+    { id: 'hw-11', word: 'PENYU', display: 'Penyu', category: 'Hewan', ageTier: 'SD', emoji: '🐢', hint: 'Bercangkang keras, hidup di laut, bertelur di pantai.', choices: ['Penyu', 'Bintang Laut', 'Kepiting', 'Dugong'] },
+    { id: 'hw-12', word: 'KATAK', display: 'Katak', category: 'Hewan', ageTier: 'SD', emoji: '🐸', hint: 'Hidup di air dan darat, melompat saat hujan turun.', choices: ['Katak', 'Kadal', 'Siput', 'Capung'] },
+    { id: 'hw-13', word: 'SEMUT', display: 'Semut', category: 'Hewan', ageTier: 'SD', emoji: '🐜', hint: 'Serangga kecil yang rajin gotong royong mencari gula.', choices: ['Semut', 'Lebah', 'Kumbang', 'Belalang'] },
+    { id: 'hw-14', word: 'LEBAH', display: 'Lebah', category: 'Hewan', ageTier: 'SD', emoji: '🐝', hint: 'Menghasilkan madu manis dari sari bunga.', choices: ['Lebah', 'Kupu-kupu', 'Capung', 'Lalat'] },
+    { id: 'hw-15', word: 'LUMBALUMBA', display: 'Lumba-lumba', category: 'Hewan', ageTier: 'SD', emoji: '🐬', hint: 'Mamalia laut cerdas yang suka melompat di ombak.', choices: ['Lumba-lumba', 'Paus', 'Hiu', 'Pari'] },
+    // 15 SMP
+    { id: 'hw-16', word: 'KOMODO', display: 'Komodo', category: 'Hewan', ageTier: 'SMP', emoji: '🦎', hint: 'Kadal purba terbesar di dunia endemik NTT.', choices: ['Komodo', 'Biawak', 'Iguana', 'Buaya'] },
+    { id: 'hw-17', word: 'ORANGUTAN', display: 'Orangutan', category: 'Hewan', ageTier: 'SMP', emoji: '🦧', hint: 'Kera besar berbulu cokelat kemerahan di Kalimantan dan Sumatra.', choices: ['Orangutan', 'Gorila', 'Simpanse', 'Owa'] },
+    { id: 'hw-18', word: 'BEKANTAN', display: 'Bekantan', category: 'Hewan', ageTier: 'SMP', emoji: '🐵', hint: 'Primata berhidung panjang maskot Provinsi Kalimantan Selatan.', choices: ['Bekantan', 'Monyet', 'Tarsius', 'Lutung'] },
+    { id: 'hw-19', word: 'CENDRAWASIH', display: 'Cendrawasih', category: 'Hewan', ageTier: 'SMP', emoji: '🦜', hint: 'Burung surga berbulu indah asal tanah Papua.', choices: ['Cendrawasih', 'Merak', 'Kasuari', 'Jalak Bali'] },
+    { id: 'hw-20', word: 'ANOA', display: 'Anoa', category: 'Hewan', ageTier: 'SMP', emoji: '🐃', hint: 'Kerbau kerdil endemik dari hutan Sulawesi.', choices: ['Anoa', 'Banteng', 'Kerbau', 'Tapir'] },
+    { id: 'hw-21', word: 'TARSIUS', display: 'Tarsius', category: 'Hewan', ageTier: 'SMP', emoji: '👁️', hint: 'Primata mungil bermata besar yang aktif malam hari.', choices: ['Tarsius', 'Kukang', 'Tupai', 'Musang'] },
+    { id: 'hw-22', word: 'KASUARI', display: 'Kasuari', category: 'Hewan', ageTier: 'SMP', emoji: '🦤', hint: 'Burung besar tidak bisa terbang bertanduk di kepala.', choices: ['Kasuari', 'Burung Unta', 'Emu', 'Maleo'] },
+    { id: 'hw-23', word: 'TAPIR', display: 'Tapir', category: 'Hewan', ageTier: 'SMP', emoji: '🐾', hint: 'Mamalia berbulu hitam-putih dengan moncong pendek lentur.', choices: ['Tapir', 'Trenggiling', 'Landak', 'Rusa'] },
+    { id: 'hw-24', word: 'TRENGGILING', display: 'Trenggiling', category: 'Hewan', ageTier: 'SMP', emoji: '🛡️', hint: 'Tubuhnya bersisik keras dan menggulung seperti bola saat terancam.', choices: ['Trenggiling', 'Armadilo', 'Landak', 'Kura-kura'] },
+    { id: 'hw-25', word: 'JALAKBALI', display: 'Jalak Bali', category: 'Hewan', ageTier: 'SMP', emoji: '🕊️', hint: 'Burung putih bersih dengan kelopak mata biru cerah.', choices: ['Jalak Bali', 'Kakatua', 'Merpati', 'Cendrawasih'] },
+    { id: 'hw-26', word: 'BABIRUSA', display: 'Babirusa', category: 'Hewan', ageTier: 'SMP', emoji: '🐗', hint: 'Satwa Sulawesi bertaring melengkung ke atas di moncong.', choices: ['Babirusa', 'Anoa', 'Tapir', 'Banteng'] },
+    { id: 'hw-27', word: 'DUGONG', display: 'Dugong', category: 'Hewan', ageTier: 'SMP', emoji: '🦭', hint: 'Mamalia laut jinak pemakan lamun di perairan dangkal.', choices: ['Dugong', 'Anjing Laut', 'Paus', 'Penyu'] },
+    { id: 'hw-28', word: 'BUNGLON', display: 'Bunglon', category: 'Hewan', ageTier: 'SMP', emoji: '🦎', hint: 'Reptil yang mampu mengubah warna kulit untuk menyamar.', choices: ['Bunglon', 'Tokek', 'Cicak', 'Biawak'] },
+    { id: 'hw-29', word: 'KUKANG', display: 'Kukang', category: 'Hewan', ageTier: 'SMP', emoji: '🦥', hint: 'Primata nokturnal yang bergerak sangat lambat di dahan.', choices: ['Kukang', 'Tarsius', 'Monyet', 'Musang'] },
+    { id: 'hw-30', word: 'MALEO', display: 'Maleo', category: 'Hewan', ageTier: 'SMP', emoji: '🐦', hint: 'Burung Sulawesi yang menimbun telur di pasir panas bumi.', choices: ['Maleo', 'Kasuari', 'Jalak Bali', 'Elang Jawa'] },
+  ],
+};

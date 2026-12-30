@@ -1,0 +1,5 @@
+{
+  "name": "MainBertiga",
+  "description": "Game pesta keluarga 3 pemain untuk anak SD-SMP (7-15 tahun) dalam 1 HP, 100% offline-ready tanpa backend.",
+  "requestFramePermissions": ["microphone"]
+}

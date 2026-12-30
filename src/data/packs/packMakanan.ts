@@ -1,0 +1,43 @@
+import type { WordPack } from '../../types/game';
+
+export const PACK_MAKANAN: WordPack = {
+  id: 'makanan',
+  title: 'Makanan & Jajanan Indonesia',
+  description: '30 kuliner & jajanan Nusantara ramah keluarga (15 SD, 15 SMP).',
+  isBuiltIn: true,
+  schemaVersion: 1,
+  items: [
+    // 15 SD
+    { id: 'mk-01', word: 'BAKSO', display: 'Bakso', category: 'Makanan', ageTier: 'SD', emoji: '🍜', hint: 'Bola daging kenyal disajikan dengan kuah hangat dan mi.', choices: ['Bakso', 'Soto', 'Rawon', 'Siomay'] },
+    { id: 'mk-02', word: 'NASIGORENG', display: 'Nasi Goreng', category: 'Makanan', ageTier: 'SD', emoji: '🍳', hint: 'Nasi ditumis kecap manis, sering ditemani telur mata sapi.', choices: ['Nasi Goreng', 'Nasi Uduk', 'Nasi Kuning', 'Bubur Ayam'] },
+    { id: 'mk-03', word: 'SATE', display: 'Sate', category: 'Makanan', ageTier: 'SD', emoji: '🍢', hint: 'Daging tusuk bambu dibakar dan disiram bumbu kacang.', choices: ['Sate', 'Sempol', 'Otak-otak', 'Bakaran'] },
+    { id: 'mk-04', word: 'SOTO', display: 'Soto', category: 'Makanan', ageTier: 'SD', emoji: '🍲', hint: 'Sup kuah kuning gurih dengan suwiran ayam dan jeruk nipis.', choices: ['Soto', 'Bakso', 'Opor', 'Laksa'] },
+    { id: 'mk-05', word: 'RENDANG', display: 'Rendang', category: 'Makanan', ageTier: 'SD', emoji: '🥩', hint: 'Daging sapi masak santan rempah khas Minangkabau.', choices: ['Rendang', 'Semur', 'Dendeng', 'Gulai'] },
+    { id: 'mk-06', word: 'MARTABAK', display: 'Martabak', category: 'Makanan', ageTier: 'SD', emoji: '🥞', hint: 'Kue tebal manis bertabur cokelat, keju, dan kacang.', choices: ['Martabak', 'Serabi', 'Pukis', 'Bika Ambon'] },
+    { id: 'mk-07', word: 'SIOMAY', display: 'Siomay', category: 'Makanan', ageTier: 'SD', emoji: '🥟', hint: 'Jajanan kukus Bandung lengkap dengan tahu dan bumbu kacang.', choices: ['Siomay', 'Batagor', 'Pempek', 'Dimsum'] },
+    { id: 'mk-08', word: 'TEMPE', display: 'Tempe', category: 'Makanan', ageTier: 'SD', emoji: '🟫', hint: 'Kedelai fermentasi bergizi yang enak digoreng renyah.', choices: ['Tempe', 'Tahu', 'Oncom', 'Perkedel'] },
+    { id: 'mk-09', word: 'KERUPUK', display: 'Kerupuk', category: 'Makanan', ageTier: 'SD', emoji: '🍘', hint: 'Pelengkap renyah yang wajib ada saat makan nasi.', choices: ['Kerupuk', 'Emping', 'Peyek', 'Keripik'] },
+    { id: 'mk-10', word: 'PISANGGORENG', display: 'Pisang Goreng', category: 'Makanan', ageTier: 'SD', emoji: '🍌', hint: 'Buah kuning berbalut tepung yang digoreng hangat sore hari.', choices: ['Pisang Goreng', 'Molen', 'Nagasari', 'Getuk'] },
+    { id: 'mk-11', word: 'BUBURAYAM', display: 'Bubur Ayam', category: 'Makanan', ageTier: 'SD', emoji: '🥣', hint: 'Sarapan nasi lembut dengan cakwe dan kecap manis.', choices: ['Bubur Ayam', 'Soto Ayam', 'Lontong Sayur', 'Nasi Uduk'] },
+    { id: 'mk-12', word: 'NASIUDUK', display: 'Nasi Uduk', category: 'Makanan', ageTier: 'SD', emoji: '🍚', hint: 'Nasi gurih masak santan dan daun pandan khas Betawi.', choices: ['Nasi Uduk', 'Nasi Kuning', 'Nasi Liwet', 'Lemper'] },
+    { id: 'mk-13', word: 'KLEPON', display: 'Klepon', category: 'Makanan', ageTier: 'SD', emoji: '🟢', hint: 'Bola ketan hijau berisi gula merah cair bertabur kelapa.', choices: ['Klepon', 'Onde-onde', 'Cenil', 'Dadar Gulung'] },
+    { id: 'mk-14', word: 'ESKRIM', display: 'Es Krim', category: 'Makanan', ageTier: 'SD', emoji: '🍦', hint: 'Camilan manis dingin yang cepat meleleh di cuaca panas.', choices: ['Es Krim', 'Es Teler', 'Es Cendol', 'Puding'] },
+    { id: 'mk-15', word: 'DONAT', display: 'Donat', category: 'Makanan', ageTier: 'SD', emoji: '🍩', hint: 'Roti goreng berbentuk cincin berlubang di tengah.', choices: ['Donat', 'Roti Bakar', 'Bakpao', 'Bolu'] },
+    // 15 SMP
+    { id: 'mk-16', word: 'RAWON', display: 'Rawon', category: 'Makanan', ageTier: 'SMP', emoji: '🍲', hint: 'Sup daging berkuah hitam dari kluwek khas Jawa Timur.', choices: ['Rawon', 'Coto Makassar', 'Soto Betawi', 'Semur'] },
+    { id: 'mk-17', word: 'PEMPEK', display: 'Pempek', category: 'Makanan', ageTier: 'SMP', emoji: '🐟', hint: 'Olahan ikan dan sagu khas Palembang disiram cuko.', choices: ['Pempek', 'Tekwan', 'Otak-otak', 'Siomay'] },
+    { id: 'mk-18', word: 'GUDEG', display: 'Gudeg', category: 'Makanan', ageTier: 'SMP', emoji: '🍛', hint: 'Nangka muda dimasak manis lama dengan santan khas Yogyakarta.', choices: ['Gudeg', 'Opor', 'Sayur Lodeh', 'Brongkos'] },
+    { id: 'mk-19', word: 'GADOGADO', display: 'Gado-gado', category: 'Makanan', ageTier: 'SMP', emoji: '🥗', hint: 'Sayuran rebus, tahu, tempe, dan lontong bersiram saus kacang.', choices: ['Gado-gado', 'Ketoprak', 'Karedok', 'Pecel'] },
+    { id: 'mk-20', word: 'PAPEDA', display: 'Papeda', category: 'Makanan', ageTier: 'SMP', emoji: '🥣', hint: 'Bubur sagu lengket khas Papua yang dimakan dengan ikan kuah kuning.', choices: ['Papeda', 'Bubur Manado', 'Bubur Sumsum', 'Tinutuan'] },
+    { id: 'mk-21', word: 'COTOMAKASSAR', display: 'Coto Makassar', category: 'Makanan', ageTier: 'SMP', emoji: '🍲', hint: 'Sup daging rempah kacang sangrai dimakan bersama burasa.', choices: ['Coto Makassar', 'Konro', 'Rawon', 'Pallubasa'] },
+    { id: 'mk-22', word: 'AYAMTALIWANG', display: 'Ayam Taliwang', category: 'Makanan', ageTier: 'SMP', emoji: '🍗', hint: 'Ayam bakar pedas gurih terkenal dari Pulau Lombok.', choices: ['Ayam Taliwang', 'Ayam Betutu', 'Ayam Pop', 'Ayam Kremes'] },
+    { id: 'mk-23', word: 'AYAMBETUTU', display: 'Ayam Betutu', category: 'Makanan', ageTier: 'SMP', emoji: '🍗', hint: 'Ayam bumbu base genep dibungkus daun pisang khas Bali.', choices: ['Ayam Betutu', 'Ayam Taliwang', 'Ayam Kalasan', 'Ayam Rujak'] },
+    { id: 'mk-24', word: 'SEBLAK', display: 'Seblak', category: 'Makanan', ageTier: 'SMP', emoji: '🌶️', hint: 'Kerupuk basah pedas berbumbu kencur khas Bandung.', choices: ['Seblak', 'Batagor', 'Cimol', 'Cuanki'] },
+    { id: 'mk-25', word: 'KETOPRAK', display: 'Ketoprak', category: 'Makanan', ageTier: 'SMP', emoji: '🍽️', hint: 'Bihun, tahu, taoge, dan ketupat berbumbu bawang putih kacang.', choices: ['Ketoprak', 'Gado-gado', 'Kupat Tahu', 'Tahu Tek'] },
+    { id: 'mk-26', word: 'ONDEONDE', display: 'Onde-onde', category: 'Makanan', ageTier: 'SMP', emoji: '⚪', hint: 'Kue bulat berbalut biji wijen berisi pasta kacang hijau.', choices: ['Onde-onde', 'Klepon', 'Cakwe', 'Combro'] },
+    { id: 'mk-27', word: 'DADARGULUNG', display: 'Dadar Gulung', category: 'Makanan', ageTier: 'SMP', emoji: '🌯', hint: 'Kue gulung hijau pandan berisi unti kelapa gula merah.', choices: ['Dadar Gulung', 'Lumpia', 'Risol', 'Lemper'] },
+    { id: 'mk-28', word: 'SERABI', display: 'Serabi', category: 'Makanan', ageTier: 'SMP', emoji: '🥞', hint: 'Kue tradisional tepung beras dimasak di wajan tanah liat.', choices: ['Serabi', 'Apem', 'Pukis', 'Martabak'] },
+    { id: 'mk-29', word: 'BIKAAMBON', display: 'Bika Ambon', category: 'Makanan', ageTier: 'SMP', emoji: '🍰', hint: 'Kue kuning bersarang harum serai oleh-oleh khas Medan.', choices: ['Bika Ambon', 'Lapis Legit', 'Bolu Kukus', 'Kue Lumpur'] },
+    { id: 'mk-30', word: 'CENDOL', display: 'Cendol', category: 'Makanan', ageTier: 'SMP', emoji: '🥤', hint: 'Minuman dingin tepung beras hijau, santan, dan gula aren.', choices: ['Cendol', 'Es Doger', 'Es Campur', 'Es Pisang Ijo'] },
+  ],
+};

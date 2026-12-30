@@ -1,0 +1,43 @@
+import type { WordPack } from '../../types/game';
+
+export const PACK_SEHARI_HARI: WordPack = {
+  id: 'sehari_hari',
+  title: 'Benda & Aktivitas Sehari-hari',
+  description: '30 benda dan kegiatan rumah/sekolah akrab keluarga (15 SD, 15 SMP).',
+  isBuiltIn: true,
+  schemaVersion: 1,
+  items: [
+    // 15 SD
+    { id: 'sh-01', word: 'PAYUNG', display: 'Payung', category: 'Sehari-hari', ageTier: 'SD', emoji: '☂️', hint: 'Alat pelindung kepala agar tidak basah saat hujan.', choices: ['Payung', 'Jas Hujan', 'Topi', 'Handuk'] },
+    { id: 'sh-02', word: 'SEPEDA', display: 'Sepeda', category: 'Sehari-hari', ageTier: 'SD', emoji: '🚲', hint: 'Kendaraan roda dua yang dikayuh memakai kaki.', choices: ['Sepeda', 'Skuter', 'Motor', 'Becak'] },
+    { id: 'sh-03', word: 'SIKATGIGI', display: 'Sikat Gigi', category: 'Sehari-hari', ageTier: 'SD', emoji: '🪥', hint: 'Dipakai pagi dan malam supaya gigi bersih dan sehat.', choices: ['Sikat Gigi', 'Sisir', 'Sabun', 'Spons'] },
+    { id: 'sh-04', word: 'BANTAL', display: 'Bantal', category: 'Sehari-hari', ageTier: 'SD', emoji: '🛏️', hint: 'Empuk dan dipakai sebagai alas kepala ketika tidur.', choices: ['Bantal', 'Selimut', 'Guling', 'Karpet'] },
+    { id: 'sh-05', word: 'PENSIL', display: 'Pensil', category: 'Sehari-hari', ageTier: 'SD', emoji: '✏️', hint: 'Alat tulis yang goresannya bisa dihapus dengan karet.', choices: ['Pensil', 'Pulpen', 'Spidol', 'Krayon'] },
+    { id: 'sh-06', word: 'GUNTING', display: 'Gunting', category: 'Sehari-hari', ageTier: 'SD', emoji: '✂️', hint: 'Alat untuk memotong kertas saat membuat prakarya.', choices: ['Gunting', 'Penggaris', 'Cutter', 'Stapler'] },
+    { id: 'sh-07', word: 'SANDAL', display: 'Sandal', category: 'Sehari-hari', ageTier: 'SD', emoji: '🩴', hint: 'Alas kaki santai yang sering dipakai di sekitar rumah.', choices: ['Sandal', 'Sepatu', 'Kaus Kaki', 'Sepatu Bot'] },
+    { id: 'sh-08', word: 'JAMDINDING', display: 'Jam Dinding', category: 'Sehari-hari', ageTier: 'SD', emoji: '🕰️', hint: 'Dipasang di tembok untuk menunjukkan waktu dengan jarum.', choices: ['Jam Dinding', 'Kalender', 'Termometer', 'Cermin'] },
+    { id: 'sh-09', word: 'CERMIN', display: 'Cermin', category: 'Sehari-hari', ageTier: 'SD', emoji: '🪞', hint: 'Memantulkan bayangan wajah saat merapikan seragam.', choices: ['Cermin', 'Jendela', 'Bingkai', 'Layar'] },
+    { id: 'sh-10', word: 'SAPU', display: 'Sapu', category: 'Sehari-hari', ageTier: 'SD', emoji: '🧹', hint: 'Alat bergagang panjang untuk membersihkan debu di lantai.', choices: ['Sapu', 'Pel', 'Kemoceng', 'Pengki'] },
+    { id: 'sh-11', word: 'TASRANSEL', display: 'Tas Ransel', category: 'Sehari-hari', ageTier: 'SD', emoji: '🎒', hint: 'Digendong di punggung untuk membawa buku ke sekolah.', choices: ['Tas Ransel', 'Koper', 'Dompet', 'Kotak Makan'] },
+    { id: 'sh-12', word: 'BOTOLMINUM', display: 'Botol Minum', category: 'Sehari-hari', ageTier: 'SD', emoji: '🧴', hint: 'Wadah praktis untuk membawa air putih ke sekolah.', choices: ['Botol Minum', 'Gelas', 'Termos', 'Teko'] },
+    { id: 'sh-13', word: 'SISIR', display: 'Sisir', category: 'Sehari-hari', ageTier: 'SD', emoji: '🪮', hint: 'Alat bergigi rapat untuk merapikan rambut setelah mandi.', choices: ['Sisir', 'Handuk', 'Sikat', 'Bando'] },
+    { id: 'sh-14', word: 'LAMPU', display: 'Lampu', category: 'Sehari-hari', ageTier: 'SD', emoji: '💡', hint: 'Menerangi kamar ketika hari sudah gelap di malam hari.', choices: ['Lampu', 'Senter', 'Lilin', 'Kipas'] },
+    { id: 'sh-15', word: 'TIDUR', display: 'Tidur', category: 'Sehari-hari', ageTier: 'SD', emoji: '😴', hint: 'Kegiatan istirahat dengan mata terpejam di malam hari.', choices: ['Tidur', 'Makan', 'Mandi', 'Belajar'] },
+    // 15 SMP
+    { id: 'sh-16', word: 'KOMPAS', display: 'Kompas', category: 'Sehari-hari', ageTier: 'SMP', emoji: '🧭', hint: 'Alat penunjuk arah utara yang penting saat berkemah.', choices: ['Kompas', 'Peta', 'Teropong', 'Stopwatch'] },
+    { id: 'sh-17', word: 'TERMOS', display: 'Termos', category: 'Sehari-hari', ageTier: 'SMP', emoji: '🫙', hint: 'Menjaga suhu air tetap panas atau dingin berjam-jam.', choices: ['Termos', 'Teko', 'Galon', 'Cangkir'] },
+    { id: 'sh-18', word: 'KALKULATOR', display: 'Kalkulator', category: 'Sehari-hari', ageTier: 'SMP', emoji: '🧮', hint: 'Alat bantu hitung angka cepat memakai tombol operasi.', choices: ['Kalkulator', 'Penggaris', 'Busur', 'Kalender'] },
+    { id: 'sh-19', word: 'SETRIKA', display: 'Setrika', category: 'Sehari-hari', ageTier: 'SMP', emoji: '♨️', hint: 'Alat listrik panas untuk melicinkan pakaian yang kusut.', choices: ['Setrika', 'Mesin Cuci', 'Pengering', 'Blender'] },
+    { id: 'sh-20', word: 'BLENDER', display: 'Blender', category: 'Sehari-hari', ageTier: 'SMP', emoji: '🥤', hint: 'Alat dapur berpisau putar cepat untuk membuat jus buah.', choices: ['Blender', 'Mixer', 'Toaster', 'Rice Cooker'] },
+    { id: 'sh-21', word: 'KALENDER', display: 'Kalender', category: 'Sehari-hari', ageTier: 'SMP', emoji: '📅', hint: 'Berisi susunan tanggal, bulan, dan hari libur nasional.', choices: ['Kalender', 'Agenda', 'Kamus', 'Atlas'] },
+    { id: 'sh-22', word: 'PENGGARIS', display: 'Penggaris', category: 'Sehari-hari', ageTier: 'SMP', emoji: '📏', hint: 'Alat ukur panjang berskala sentimeter untuk menggambar lurus.', choices: ['Penggaris', 'Jangka', 'Busur', 'Penghapus'] },
+    { id: 'sh-23', word: 'STETOSKOP', display: 'Stetoskop', category: 'Sehari-hari', ageTier: 'SMP', emoji: '🩺', hint: 'Alat dokter untuk mendengarkan detak jantung pasien.', choices: ['Stetoskop', 'Termometer', 'Mikroskop', 'Suntikan'] },
+    { id: 'sh-24', word: 'KULKAS', display: 'Kulkas', category: 'Sehari-hari', ageTier: 'SMP', emoji: '🧊', hint: 'Lemari pendingin agar sayur, buah, dan minuman awet segar.', choices: ['Kulkas', 'Oven', 'Microwave', 'Dispenser'] },
+    { id: 'sh-25', word: 'SENTER', display: 'Senter', category: 'Sehari-hari', ageTier: 'SMP', emoji: '🔦', hint: 'Lampu genggam bertenaga baterai saat mati lampu.', choices: ['Senter', 'Lampu Meja', 'Lilin', 'Lentera'] },
+    { id: 'sh-26', word: 'KAMUS', display: 'Kamus', category: 'Sehari-hari', ageTier: 'SMP', emoji: '📚', hint: 'Buku rujukan untuk mencari arti kata dan terjemahan bahasa.', choices: ['Kamus', 'Novel', 'Komik', 'Majalah'] },
+    { id: 'sh-27', word: 'GOTONGROYONG', display: 'Gotong Royong', category: 'Sehari-hari', ageTier: 'SMP', emoji: '🤝', hint: 'Kebiasaan kerja bakti bersama membersihkan lingkungan.', choices: ['Gotong Royong', 'Piknik', 'Upacara', 'Rapat'] },
+    { id: 'sh-28', word: 'BERKEBUN', display: 'Berkebun', category: 'Sehari-hari', ageTier: 'SMP', emoji: '🌱', hint: 'Menanam, merawat, dan menyiram tanaman di halaman rumah.', choices: ['Berkebun', 'Memancing', 'Melukis', 'Bersepeda'] },
+    { id: 'sh-29', word: 'ORIGAMI', display: 'Origami', category: 'Sehari-hari', ageTier: 'SMP', emoji: '🦢', hint: 'Seni melipat kertas menjadi bentuk burung atau bunga.', choices: ['Origami', 'Kaligrafi', 'Anyaman', 'Mozaik'] },
+    { id: 'sh-30', word: 'UPACARA', display: 'Upacara', category: 'Sehari-hari', ageTier: 'SMP', emoji: '🇮🇩', hint: 'Kegiatan baris-berbaris mengibarkan bendera setiap Senin pagi.', choices: ['Upacara', 'Pramuka', 'Olahraga', 'Piket'] },
+  ],
+};

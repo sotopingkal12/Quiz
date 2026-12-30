@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+:root {
+  --mb-canvas: #FFFBF2;
+  --mb-surface: #FFFFFF;
+  --mb-border: #E2E8F0;
+  --mb-ink: #1A2238;
+  --mb-muted: #4A5568;
+
+  --mb-correct: #009E73;
+  --mb-correct-lip: #007354;
+  --mb-warn: #E69F00;
+  --mb-warn-lip: #B57D00;
+  --mb-danger: #D55E00;
+  --mb-danger-lip: #A34800;
+
+  --mb-p1: #0072B2;
+  --mb-p1-lip: #005586;
+  --mb-p1-ink: #FFFFFF;
+
+  --mb-p2: #E69F00;
+  --mb-p2-lip: #B57D00;
+  --mb-p2-ink: #1A2238;
+
+  --mb-p3: #009E73;
+  --mb-p3-lip: #007354;
+  --mb-p3-ink: #1A2238;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--mb-canvas);
+    color: var(--mb-ink);
+    font-family: ui-rounded, 'Hiragino Maru Gothic ProN', 'Quicksand', 'Nunito', 'Plus Jakarta Sans', 'Arial Rounded MT Bold', Calibri, system-ui, -apple-system, sans-serif;
+    overscroll-behavior-x: none;
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid #0072B2;
+    outline-offset: 2px;
+  }
+}
+
+.mb-body {
+  font-size: clamp(1rem, 3.8vw, 1.25rem);
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.mb-card-title {
+  font-size: clamp(1.5rem, 6vw, 2.25rem);
+  font-weight: 800;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.mb-prompt-huge {
+  font-size: clamp(2.5rem, 11vw, 5.5rem);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.mb-countdown {
+  font-size: clamp(4.5rem, 22vw, 9rem);
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.privacy-handoff-hold {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+.mb-tactile {
+  box-shadow: 0 4px 0 var(--lip, #CBD5E1);
+  transition: transform 75ms ease-out, box-shadow 75ms ease-out, background-color 120ms ease;
+}
+
+.mb-tactile:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 var(--lip, #CBD5E1);
+}
+
+.mb-tactile:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mb-surface {
+  background-color: var(--mb-surface);
+  border: 2px solid var(--mb-border);
+  border-radius: 1.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-tactile {
+    transition: none;
+  }
+}

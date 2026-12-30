@@ -1,0 +1,401 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Compass, Lock, Play } from 'lucide-react';
+import type { MiniGameProps, PlayerIndex, WavelengthCard } from '../types/game';
+import { WAVELENGTH_CARDS } from '../data/packs/packWavelength';
+import { shuffleArray } from '../utils/textNorm';
+import { soundEngine } from '../audio/soundEngine';
+import { PlayerBadge } from '../components/PlayerBadge';
+import { PrivacyHandoff } from '../components/PrivacyHandoff';
+import { TactileButton } from '../components/TactileButton';
+
+type Phase = 'SETUP' | 'HANDOFF' | 'PSYCHIC' | 'GUESS' | 'REVEAL';
+
+const TOTAL_ROUNDS = 6; // 2 Psychic turns each
+const MAX_SCORE = TOTAL_ROUNDS * 4;
+const CX = 160;
+const CY = 165;
+const R = 128;
+
+function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
+  const rad = ((180 - angleDeg) * Math.PI) / 180;
+  return {
+    x: cx + r * Math.cos(rad),
+    y: cy - r * Math.sin(rad),
+  };
+}
+
+function describeWedge(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
+  const s = Math.max(0, Math.min(180, startDeg));
+  const e = Math.max(0, Math.min(180, endDeg));
+  if (e <= s) return '';
+  const start = polarToCartesian(cx, cy, r, e);
+  const end = polarToCartesian(cx, cy, r, s);
+  const largeArc = e - s > 180 ? 1 : 0;
+  return `M ${cx} ${cy} L ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 0 ${end.x.toFixed(2)} ${end.y.toFixed(2)} Z`;
+}
+
+export function scoreWavelength(targetDeg: number, guessDeg: number, wedgeWidth: number): number {
+  const diff = Math.abs(targetDeg - guessDeg);
+  // Boundary strictly favors higher score
+  if (diff <= wedgeWidth * 0.5) return 4;
+  if (diff <= wedgeWidth * 1.5) return 3;
+  if (diff <= wedgeWidth * 2.5) return 2;
+  return 0;
+}
+
+export const WavelengthCoop: React.FC<MiniGameProps> = ({
+  players,
+  turnOffset,
+  difficultyFilter,
+  ageAssistEnabled,
+  onRoundComplete,
+}) => {
+  const [phase, setPhase] = useState<Phase>('SETUP');
+  const [roundIdx, setRoundIdx] = useState<number>(0);
+  const [cards, setCards] = useState<WavelengthCard[]>([]);
+  const [targetAngle, setTargetAngle] = useState<number>(90);
+  const [guessAngle, setGuessAngle] = useState<number>(90);
+  const [clue, setClue] = useState<string>('');
+  const [teamScore, setTeamScore] = useState<number>(0);
+  const [lastEarned, setLastEarned] = useState<number>(0);
+  const [highlights, setHighlights] = useState<{ label: string; status: 'correct' | 'skip' | 'info' }[]>([]);
+
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const draggingRef = useRef<boolean>(false);
+
+  const psychicIdx = ((turnOffset + roundIdx) % 3) as PlayerIndex;
+  const psychic = players[psychicIdx];
+  const card = cards[roundIdx] ?? WAVELENGTH_CARDS[0];
+
+  const wedgeWidth = useMemo(() => {
+    const allSMP = players.every((p) => p.ageTier === 'SMP');
+    if (difficultyFilter === 'SMP' && (!ageAssistEnabled || allSMP)) return 7.5;
+    return 9;
+  }, [difficultyFilter, ageAssistEnabled, players]);
+
+  const rollTarget = () => 10 + Math.floor(Math.random() * 161); // [10, 170]
+
+  const handleStart = () => {
+    soundEngine.unlockAudio();
+    soundEngine.play('tick', { go: true });
+    const filtered =
+      difficultyFilter === 'SD'
+        ? WAVELENGTH_CARDS.filter((c) => c.ageTier === 'SD')
+        : difficultyFilter === 'SMP'
+        ? WAVELENGTH_CARDS.filter((c) => c.ageTier === 'SMP')
+        : WAVELENGTH_CARDS;
+    const source = filtered.length >= TOTAL_ROUNDS ? filtered : WAVELENGTH_CARDS;
+    const deck: WavelengthCard[] = [];
+    while (deck.length < TOTAL_ROUNDS) {
+      deck.push(...shuffleArray(source));
+    }
+    setCards(deck.slice(0, TOTAL_ROUNDS));
+    setRoundIdx(0);
+    setTeamScore(0);
+    setHighlights([]);
+    setTargetAngle(rollTarget());
+    setGuessAngle(90);
+    setClue('');
+    setPhase('HANDOFF');
+  };
+
+  const updateAngleFromPointer = (clientX: number, clientY: number) => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    const scaleX = 320 / Math.max(1, rect.width);
+    const scaleY = 180 / Math.max(1, rect.height);
+    const x = (clientX - rect.left) * scaleX;
+    const y = (clientY - rect.top) * scaleY;
+    const dx = x - CX;
+    const dy = CY - y;
+    const rawRad = Math.atan2(Math.max(0, dy), dx);
+    const angleDeg = 180 - (rawRad * 180) / Math.PI;
+    setGuessAngle(Math.max(0, Math.min(180, Math.round(angleDeg * 2) / 2)));
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (phase !== 'GUESS') return;
+    draggingRef.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    updateAngleFromPointer(e.clientX, e.clientY);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!draggingRef.current || phase !== 'GUESS') return;
+    updateAngleFromPointer(e.clientX, e.clientY);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    draggingRef.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Already released
+    }
+  };
+
+  const handleLockGuess = () => {
+    soundEngine.unlockAudio();
+    const earned = scoreWavelength(targetAngle, guessAngle, wedgeWidth);
+    if (earned >= 3) soundEngine.play('correct');
+    else if (earned === 2) soundEngine.play('tap');
+    else soundEngine.play('skip');
+
+    setLastEarned(earned);
+    setTeamScore((s) => s + earned);
+    setHighlights((prev) => [
+      ...prev,
+      {
+        label: `R${roundIdx + 1}: ${card.leftLabel} ↔ ${card.rightLabel} (+${earned})`,
+        status: earned >= 3 ? 'correct' : earned === 2 ? 'info' : 'skip',
+      },
+    ]);
+    setPhase('REVEAL');
+  };
+
+  const handleNextRound = () => {
+    soundEngine.play('tap');
+    if (roundIdx + 1 >= TOTAL_ROUNDS) {
+      onRoundComplete({
+        gameId: 'wavelength_coop',
+        mode: 'COOP',
+        rawScores: [teamScore, teamScore, teamScore],
+        validActions: [2, 2, 2],
+        coopScore: teamScore,
+        coopMaxScore: MAX_SCORE,
+        summary: `Tim berhasil meraih ${teamScore} dari ${MAX_SCORE} poin spektrum!`,
+        highlights,
+      });
+      return;
+    }
+    setRoundIdx((r) => r + 1);
+    setTargetAngle(rollTarget());
+    setGuessAngle(90);
+    setClue('');
+    setPhase('HANDOFF');
+  };
+
+  const showTarget = phase === 'PSYCHIC' || phase === 'REVEAL';
+  const showNeedle = phase === 'GUESS' || phase === 'REVEAL';
+  const needleTip = polarToCartesian(CX, CY, R - 6, guessAngle);
+
+  const wedges = useMemo(
+    () => [
+      { start: targetAngle - wedgeWidth * 2.5, end: targetAngle - wedgeWidth * 1.5, fill: '#E69F00', label: '2' },
+      { start: targetAngle - wedgeWidth * 1.5, end: targetAngle - wedgeWidth * 0.5, fill: '#009E73', label: '3' },
+      { start: targetAngle - wedgeWidth * 0.5, end: targetAngle + wedgeWidth * 0.5, fill: '#0072B2', label: '4' },
+      { start: targetAngle + wedgeWidth * 0.5, end: targetAngle + wedgeWidth * 1.5, fill: '#009E73', label: '3' },
+      { start: targetAngle + wedgeWidth * 1.5, end: targetAngle + wedgeWidth * 2.5, fill: '#E69F00', label: '2' },
+    ],
+    [targetAngle, wedgeWidth]
+  );
+
+  const renderDial = () => (
+    <div className="w-full flex flex-col items-center gap-2">
+      <svg
+        ref={svgRef}
+        viewBox="0 0 320 180"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        style={{ touchAction: 'none' }}
+        className="w-full max-w-[340px] select-none"
+        aria-label="Dial spektrum Wavelength"
+      >
+        <path
+          d={describeWedge(CX, CY, R, 0, 180)}
+          fill={showTarget ? '#FFF3D6' : '#1A2238'}
+          stroke="#CBD5E1"
+          strokeWidth="3"
+        />
+
+        {showTarget &&
+          wedges.map((w, idx) => (
+            <path
+              key={idx}
+              d={describeWedge(CX, CY, R - 2, w.start, w.end)}
+              fill={w.fill}
+              opacity="0.95"
+              className="transition-opacity duration-300"
+            />
+          ))}
+
+        {showNeedle && (
+          <g>
+            <line
+              x1={CX}
+              y1={CY}
+              x2={needleTip.x}
+              y2={needleTip.y}
+              stroke="#D55E00"
+              strokeWidth="6"
+              strokeLinecap="round"
+            />
+            <circle cx={needleTip.x} cy={needleTip.y} r="7" fill="#D55E00" stroke="#FFFFFF" strokeWidth="2" />
+          </g>
+        )}
+
+        <circle cx={CX} cy={CY} r="14" fill="#FFFFFF" stroke="#1A2238" strokeWidth="4" />
+      </svg>
+
+      <div className="w-full max-w-[340px] grid grid-cols-2 gap-3 text-xs sm:text-sm font-black">
+        <div className="rounded-xl bg-[#0072B2] text-white px-3 py-2 text-left">
+          ← {card.leftLabel}
+        </div>
+        <div className="rounded-xl bg-[#D55E00] text-white px-3 py-2 text-right">
+          {card.rightLabel} →
+        </div>
+      </div>
+    </div>
+  );
+
+  if (phase === 'SETUP') {
+    return (
+      <div className="flex-1 flex flex-col justify-center gap-5">
+        <div className="mb-surface p-6 text-center flex flex-col items-center gap-4">
+          <div className="w-16 h-16 rounded-2xl bg-[#0072B2] text-white flex items-center justify-center shadow-[0_4px_0_#005586]">
+            <Compass className="w-9 h-9" />
+          </div>
+          <h1 className="mb-card-title text-[#1A2238]">Wavelength Co-op</h1>
+          <p className="mb-body text-[#4A5568] max-w-md">
+            Permainan kompak 1 tim! 1 Pemberi Petunjuk melihat zona rahasia, 2 teman memutar jarum bersama.
+          </p>
+          <p className="text-xs font-bold text-[#4A5568]">
+            {TOTAL_ROUNDS} ronde (skor maks {MAX_SCORE}) · Perak ≥ 60% · Emas ≥ 80% · Lebar zona {wedgeWidth}°
+          </p>
+          <TactileButton variant="primary" onClick={handleStart} className="w-full max-w-sm mt-1">
+            <Play className="w-5 h-5" />
+            Mulai Wavelength
+          </TactileButton>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === 'HANDOFF') {
+    return (
+      <PrivacyHandoff
+        player={psychic}
+        subtitle={`Ronde ${roundIdx + 1} / ${TOTAL_ROUNDS} · Kamu Pemberi Petunjuk!`}
+        warningText="Pastikan 2 teman lain tidak mengintip posisi target."
+        onUnlock={() => setPhase('PSYCHIC')}
+      />
+    );
+  }
+
+  if (phase === 'PSYCHIC') {
+    return (
+      <div className="flex-1 flex flex-col gap-4 py-2">
+        <div className="mb-surface p-4 text-center flex flex-col items-center gap-3">
+          <PlayerBadge player={psychic} showScore={false} />
+          <p className="text-xs font-extrabold uppercase tracking-wider text-[#4A5568]">
+            Ronde {roundIdx + 1} / {TOTAL_ROUNDS} · Beri 1 Petunjuk!
+          </p>
+          {renderDial()}
+          <input
+            type="text"
+            value={clue}
+            onChange={(e) => setClue(e.target.value)}
+            placeholder="Opsional: tulis petunjuk singkat..."
+            maxLength={32}
+            className="w-full max-w-sm min-h-[48px] rounded-xl border-2 border-[#E2E8F0] bg-[#FFFBF2] px-3 text-center font-bold text-[#1A2238]"
+          />
+          <TactileButton
+            variant="primary"
+            onClick={() => {
+              soundEngine.play('tap');
+              setPhase('GUESS');
+            }}
+            className="w-full max-w-sm"
+          >
+            Tutup Target &amp; Giliran Penebak
+          </TactileButton>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === 'GUESS') {
+    return (
+      <div className="flex-1 flex flex-col gap-4 py-2">
+        <div className="mb-surface p-4 text-center flex flex-col items-center gap-3">
+          <div className="flex items-center justify-between w-full text-xs font-extrabold text-[#4A5568]">
+            <span>Ronde {roundIdx + 1}/{TOTAL_ROUNDS}</span>
+            <span className="text-[#0072B2]">Skor Tim: {teamScore}</span>
+          </div>
+          {clue.trim() ? (
+            <div className="rounded-xl bg-[#FFFBF2] border-2 border-[#E2E8F0] px-4 py-2 text-lg font-black text-[#1A2238]">
+              Petunjuk: &ldquo;{clue.trim()}&rdquo;
+            </div>
+          ) : (
+            <p className="text-sm font-extrabold text-[#1A2238]">
+              Dengarkan petunjuk {psychic.name}, lalu putar jarum!
+            </p>
+          )}
+
+          {renderDial()}
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Geser jarum ke kiri"
+              onClick={() => setGuessAngle((a) => Math.max(0, a - 2))}
+              className="min-w-[52px] min-h-[48px] rounded-xl bg-[#FFFBF2] border-2 border-[#E2E8F0] flex items-center justify-center text-[#1A2238]"
+            >
+              <ChevronLeft className="w-6 h-6" />
+            </button>
+            <span className="min-w-[64px] text-base font-black tabular-nums text-[#1A2238]">
+              {Math.round(guessAngle)}°
+            </span>
+            <button
+              type="button"
+              aria-label="Geser jarum ke kanan"
+              onClick={() => setGuessAngle((a) => Math.min(180, a + 2))}
+              className="min-w-[52px] min-h-[48px] rounded-xl bg-[#FFFBF2] border-2 border-[#E2E8F0] flex items-center justify-center text-[#1A2238]"
+            >
+              <ChevronRight className="w-6 h-6" />
+            </button>
+          </div>
+
+          <TactileButton variant="correct" onClick={handleLockGuess} className="w-full max-w-sm">
+            <Lock className="w-5 h-5" />
+            Kunci Jawaban!
+          </TactileButton>
+        </div>
+      </div>
+    );
+  }
+
+  // REVEAL
+  return (
+    <div className="flex-1 flex flex-col gap-4 py-2">
+      <div className="mb-surface p-5 text-center flex flex-col items-center gap-3">
+        <span className="text-xs font-extrabold uppercase tracking-wider text-[#4A5568]">
+          Hasil Ronde {roundIdx + 1} / {TOTAL_ROUNDS}
+        </span>
+        <div
+          className={`rounded-2xl px-5 py-2 text-2xl font-black ${
+            lastEarned === 4
+              ? 'bg-[#0072B2] text-white'
+              : lastEarned === 3
+              ? 'bg-[#009E73] text-[#1A2238]'
+              : lastEarned === 2
+              ? 'bg-[#E69F00] text-[#1A2238]'
+              : 'bg-[#E2E8F0] text-[#4A5568]'
+          }`}
+        >
+          +{lastEarned} Poin Tim!
+        </div>
+        {renderDial()}
+        <p className="text-sm font-bold text-[#4A5568]">
+          Total Tim: <strong className="text-[#1A2238]">{teamScore}</strong> / {MAX_SCORE}
+        </p>
+        <TactileButton variant="primary" onClick={handleNextRound} className="w-full max-w-sm">
+          {roundIdx + 1 >= TOTAL_ROUNDS ? 'Lihat Hasil Akhir' : 'Lanjut Ronde Berikutnya'}
+        </TactileButton>
+      </div>
+    </div>
+  );
+};
