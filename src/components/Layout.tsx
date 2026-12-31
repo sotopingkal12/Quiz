@@ -8,7 +8,6 @@ export interface LayoutProps {
   title: string;
   showHome?: boolean;
   showPause?: boolean;
-  wide?: boolean;
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onHome: () => void;
@@ -36,10 +35,10 @@ const SettingRow: React.FC<SettingRowProps> = ({
     role="switch"
     aria-checked={checked}
     onClick={onToggle}
-    className="w-full rounded-2xl bg-[#F6EFE2] hover:bg-[#EFE6D4] px-3.5 py-3 flex items-center justify-between gap-3 text-left transition-colors"
+    className="w-full min-h-[56px] rounded-2xl bg-[#F6EFE2] active:bg-[#EFE6D4] px-3.5 py-3 flex items-center justify-between gap-3 text-left transition-colors"
   >
     <div className="flex items-start gap-2.5 min-w-0">
-      <div className="w-8 h-8 rounded-xl bg-white text-[#0072B2] flex items-center justify-center shrink-0 shadow-[0_2px_0_#D6CBB6]">
+      <div className="w-9 h-9 rounded-xl bg-white text-[#0072B2] flex items-center justify-center shrink-0 shadow-[0_2px_0_#D6CBB6]">
         {icon}
       </div>
       <div className="min-w-0">
@@ -62,7 +61,6 @@ export const Layout: React.FC<LayoutProps> = ({
   title,
   showHome = false,
   showPause = false,
-  wide = false,
   settings,
   onUpdateSettings,
   onHome,
@@ -70,22 +68,40 @@ export const Layout: React.FC<LayoutProps> = ({
   children,
 }) => {
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [vibrateFeedback, setVibrateFeedback] = useState<string | null>(null);
 
   const toggleSetting = (key: keyof AppSettings) => {
     soundEngine.unlockAudio();
     const next = !settings[key];
     onUpdateSettings({ [key]: next });
+    if (key === 'vibrationEnabled' && next) {
+      soundEngine.vibrate(35, true);
+    }
     if (key !== 'soundEnabled' || next) {
       soundEngine.play('tap');
     }
   };
 
-  const containerWidth = wide ? 'max-w-5xl' : 'max-w-2xl';
+  const handleTestVibration = () => {
+    soundEngine.unlockAudio();
+    if (!soundEngine.isVibrationSupported()) {
+      setVibrateFeedback(
+        'Browser/HP ini tidak mendukung getaran (iOS Safari/WebKit memblokir API getar web).'
+      );
+      return;
+    }
+    const ok = soundEngine.testVibration();
+    setVibrateFeedback(
+      ok
+        ? 'Getaran dikirim! Jika tidak terasa, cek mode hening / pengaturan haptik Android.'
+        : 'Getaran diblokir browser. Pastikan HP tidak sedang Mode Hening / DND.'
+    );
+  };
 
   return (
-    <div className="min-h-screen text-[#1A2238] flex flex-col">
-      <header className="sticky top-0 z-30 bg-[#FFFBF2]/92 backdrop-blur-md border-b-2 border-[#E5DCCB] px-3 sm:px-5 py-2.5">
-        <div className={`${containerWidth} mx-auto flex items-center justify-between gap-3`}>
+    <div className="min-h-dvh text-[#1A2238] flex flex-col">
+      <header className="sticky top-0 z-30 bg-[#FFFBF2]/95 backdrop-blur-md border-b-2 border-[#E5DCCB] mb-safe-header">
+        <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             {showHome ? (
               <button
@@ -106,7 +122,7 @@ export const Layout: React.FC<LayoutProps> = ({
                 className="w-10 h-10 rounded-xl shadow-[0_3px_0_#005586] shrink-0 select-none"
               />
             )}
-            <span className="text-lg sm:text-xl font-black tracking-tight truncate text-[#1A2238] whitespace-nowrap">
+            <span className="text-lg font-black tracking-tight truncate text-[#1A2238] whitespace-nowrap">
               {title}
             </span>
           </div>
@@ -143,6 +159,7 @@ export const Layout: React.FC<LayoutProps> = ({
               type="button"
               onClick={() => {
                 soundEngine.play('tap');
+                setVibrateFeedback(null);
                 setSettingsOpen(true);
               }}
               aria-label="Buka Pengaturan"
@@ -154,7 +171,7 @@ export const Layout: React.FC<LayoutProps> = ({
         </div>
       </header>
 
-      <main className={`flex-1 w-full ${containerWidth} mx-auto px-4 sm:px-6 py-3.5 sm:py-4 flex flex-col`}>
+      <main className="flex-1 w-full max-w-lg mx-auto py-3.5 mb-safe-main flex flex-col">
         {children}
       </main>
 
@@ -163,10 +180,11 @@ export const Layout: React.FC<LayoutProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="settings-drawer-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1A2238]/60 p-3 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1A2238]/60 p-2 sm:p-4 mb-safe-sheet"
         >
-          <div className="w-full max-w-md mb-surface p-5 flex flex-col gap-3 max-h-[90vh] overflow-y-auto mb-pop-in">
-            <div className="flex items-center justify-between gap-2 pb-1">
+          <div className="w-full max-w-md mb-surface p-4 sm:p-5 flex flex-col gap-3 max-h-[88dvh] overflow-y-auto mb-pop-in">
+            <div className="w-10 h-1.5 rounded-full bg-[#D6CBB6] mx-auto sm:hidden" aria-hidden="true" />
+            <div className="flex items-center justify-between gap-2 pb-0.5">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-[#0072B2] text-white flex items-center justify-center shadow-[0_2px_0_#005586]">
                   <Settings className="w-5 h-5" />
@@ -196,18 +214,35 @@ export const Layout: React.FC<LayoutProps> = ({
               onToggle={() => toggleSetting('soundEnabled')}
             />
 
-            <SettingRow
-              icon={<Vibrate className="w-4 h-4" />}
-              title="Getaran Lembut"
-              description="Umpan balik getar singkat pada perangkat Android."
-              checked={settings.vibrationEnabled}
-              onToggle={() => toggleSetting('vibrationEnabled')}
-            />
+            <div className="flex flex-col gap-2 rounded-2xl bg-[#F6EFE2] p-2">
+              <SettingRow
+                icon={<Vibrate className="w-4 h-4" />}
+                title="Getaran Lembut"
+                description="Tetap aktif walau suara dimatikan (Android)."
+                checked={settings.vibrationEnabled}
+                onToggle={() => toggleSetting('vibrationEnabled')}
+              />
+              <div className="px-1.5 pb-1 flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleTestVibration}
+                  className="w-full min-h-[46px] rounded-xl bg-white text-[#1A2238] text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_2px_0_#D6CBB6] active:translate-y-0.5 active:shadow-none transition-transform"
+                >
+                  <Vibrate className="w-4 h-4 text-[#0072B2]" />
+                  Tes Getar Sekarang
+                </button>
+                {vibrateFeedback && (
+                  <p className="text-[11px] font-bold text-[#4A5568] leading-snug text-center px-1">
+                    {vibrateFeedback}
+                  </p>
+                )}
+              </div>
+            </div>
 
             <SettingRow
               icon={<Sparkles className="w-4 h-4" />}
               title="Bantuan Usia (SD)"
-              description="Beri tambahan waktu & petunjuk ramah bagi pemain SD."
+              description="Tambahan waktu & petunjuk ramah bagi pemain SD."
               checked={settings.ageAssistEnabled}
               onToggle={() => toggleSetting('ageAssistEnabled')}
             />

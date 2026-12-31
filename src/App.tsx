@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SessionProvider, useSession } from './state/sessionStore';
 import { GAME_REGISTRY, getGameMeta } from './games/registry';
 import { Layout } from './components/Layout';
@@ -10,6 +10,7 @@ import { RoundSummary } from './components/RoundSummary';
 import { PodiumScreen } from './components/PodiumScreen';
 import { CustomDeckModal } from './components/CustomDeckModal';
 import { soundEngine } from './audio/soundEngine';
+import { acquireWakeLockController } from './utils/sensors';
 
 const AppShell: React.FC = () => {
   const {
@@ -28,6 +29,15 @@ const AppShell: React.FC = () => {
   const [exitConfirmOpen, setExitConfirmOpen] = useState<boolean>(false);
 
   const activeMeta = getGameMeta(state.selectedGame);
+
+  // Keep phone screen awake during ALL 8 active mini-games (released when paused or returning to menu)
+  useEffect(() => {
+    if (state.screen !== 'PLAYING' || isPaused) return;
+    const release = acquireWakeLockController();
+    return () => {
+      release();
+    };
+  }, [state.screen, isPaused]);
 
   const handleRequestHome = () => {
     if (state.screen === 'PLAYING') {
@@ -67,7 +77,6 @@ const AppShell: React.FC = () => {
       title={headerTitle}
       showHome={state.screen !== 'HOME'}
       showPause={state.screen === 'PLAYING'}
-      wide={state.screen === 'HOME'}
       settings={state.settings}
       onUpdateSettings={(patch) => dispatch({ type: 'UPDATE_SETTINGS', patch })}
       onHome={handleRequestHome}

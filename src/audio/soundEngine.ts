@@ -7,10 +7,26 @@ interface SoundOptions {
   go?: boolean;
 }
 
+const HAPTIC_PATTERNS: Record<SoundKey, number | number[]> = {
+  tap: 14,
+  tick: 20,
+  correct: [28, 30, 42],
+  skip: [30],
+  roundOver: [45, 45, 70],
+  fanfare: [30, 30, 30, 30, 90],
+};
+
+interface NavigatorWithAudioSession extends Navigator {
+  audioSession?: {
+    type: 'auto' | 'playback' | 'transient' | 'transient-solo' | 'ambient' | 'play-and-record';
+  };
+}
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private soundEnabled = true;
   private vibrationEnabled = true;
+  private audioSessionConfigured = false;
 
   configure(settings: Pick<AppSettings, 'soundEnabled' | 'vibrationEnabled'>): void {
     this.soundEnabled = settings.soundEnabled;
@@ -33,8 +49,23 @@ class SoundEngine {
     return this.ctx;
   }
 
-  /** Unlock the lazy singleton AudioContext inside a user gesture. Never calls ctx.close(). */
+  /**
+   * Configure iOS Safari audioSession to 'playback' so Web Audio bypasses the hardware Silent switch,
+   * and unlock the lazy singleton AudioContext inside a user gesture. Never calls ctx.close().
+   */
   unlockAudio(): void {
+    if (typeof navigator !== 'undefined' && !this.audioSessionConfigured) {
+      const nav = navigator as NavigatorWithAudioSession;
+      if (nav.audioSession) {
+        try {
+          nav.audioSession.type = 'playback';
+          this.audioSessionConfigured = true;
+        } catch {
+          // Silently ignore if browser rejects audioSession mutation
+        }
+      }
+    }
+
     const ctx = this.getContext();
     if (!ctx) return;
     if (ctx.state === 'suspended') {
@@ -42,15 +73,29 @@ class SoundEngine {
     }
   }
 
-  vibrate(pattern: number | number[]): void {
-    if (!this.vibrationEnabled) return;
+  isVibrationSupported(): boolean {
+    return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+  }
+
+  /**
+   * Fires device vibration when enabled in settings. Returns true if the browser accepted the pattern.
+   * Note: Unsupported on iOS/iPadOS Safari (WebKit); safe no-op there.
+   */
+  vibrate(pattern: number | number[], force = false): boolean {
+    if (!force && !this.vibrationEnabled) return false;
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(pattern);
+        return Boolean(navigator.vibrate(pattern));
       }
     } catch {
       // Unsupported on iOS Safari or blocked by browser policy
     }
+    return false;
+  }
+
+  /** Explicit user-triggered haptic test for the Settings drawer. */
+  testVibration(): boolean {
+    return this.vibrate([45, 35, 70], true);
   }
 
   private playTone(params: {
@@ -99,6 +144,10 @@ class SoundEngine {
   }
 
   play(key: SoundKey, options?: SoundOptions): void {
+    // Haptics run independently from soundEnabled so players still feel vibration when muted!
+    const hapticPattern = key === 'tick' && options?.go ? 38 : HAPTIC_PATTERNS[key];
+    this.vibrate(hapticPattern);
+
     if (!this.soundEnabled) return;
     this.unlockAudio();
     const ctx = this.getContext();
@@ -117,7 +166,6 @@ class SoundEngine {
           decayMs: 55,
           gainPeak: 0.18,
         });
-        this.vibrate(12);
         break;
 
       case 'tick':
@@ -130,7 +178,6 @@ class SoundEngine {
             decayMs: 220,
             gainPeak: 0.22,
           });
-          this.vibrate(35);
         } else {
           this.playTone({
             type: 'triangle',
@@ -140,7 +187,6 @@ class SoundEngine {
             decayMs: 90,
             gainPeak: 0.22,
           });
-          this.vibrate(18);
         }
         break;
 
@@ -177,7 +223,6 @@ class SoundEngine {
           decayMs: 180,
           gainPeak: 0.12,
         });
-        this.vibrate([25, 30, 35]);
         break;
 
       case 'skip':
@@ -199,7 +244,6 @@ class SoundEngine {
           gainPeak: 0.16,
           lowPassHz: 600,
         });
-        this.vibrate(25);
         break;
 
       case 'roundOver':
@@ -227,7 +271,6 @@ class SoundEngine {
           decayMs: 380,
           gainPeak: 0.22,
         });
-        this.vibrate([40, 40, 60]);
         break;
 
       case 'fanfare': {
@@ -247,7 +290,6 @@ class SoundEngine {
             gainPeak: 0.24,
           });
         });
-        this.vibrate([30, 30, 30, 30, 80]);
         break;
       }
     }
