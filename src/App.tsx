@@ -67,6 +67,7 @@ const AppShell: React.FC = () => {
       title={headerTitle}
       showHome={state.screen !== 'HOME'}
       showPause={state.screen === 'PLAYING'}
+      wide={state.screen === 'HOME'}
       settings={state.settings}
       onUpdateSettings={(patch) => dispatch({ type: 'UPDATE_SETTINGS', patch })}
       onHome={handleRequestHome}

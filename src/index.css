@@ -2,8 +2,11 @@
 
 :root {
   --mb-canvas: #FFFBF2;
+  --mb-canvas-dot: rgba(26, 34, 56, 0.055);
   --mb-surface: #FFFFFF;
-  --mb-border: #E2E8F0;
+  --mb-surface-muted: #F6EFE2;
+  --mb-border: #E5DCCB;
+  --mb-lip: #D6CBB6;
   --mb-ink: #1A2238;
   --mb-muted: #4A5568;
 
@@ -31,6 +34,8 @@
   html,
   body {
     background-color: var(--mb-canvas);
+    background-image: radial-gradient(var(--mb-canvas-dot) 1.25px, transparent 1.25px);
+    background-size: 22px 22px;
     color: var(--mb-ink);
     font-family: ui-rounded, 'Hiragino Maru Gothic ProN', 'Quicksand', 'Nunito', 'Plus Jakarta Sans', 'Arial Rounded MT Bold', Calibri, system-ui, -apple-system, sans-serif;
     overscroll-behavior-x: none;
@@ -53,15 +58,24 @@
 }
 
 .mb-body {
-  font-size: clamp(1rem, 3.8vw, 1.25rem);
-  font-weight: 500;
-  line-height: 1.45;
+  font-size: clamp(0.95rem, 3.2vw, 1.15rem);
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .mb-card-title {
-  font-size: clamp(1.5rem, 6vw, 2.25rem);
-  font-weight: 800;
-  line-height: 1.15;
+  font-size: clamp(1.65rem, 5.2vw, 2.35rem);
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.mb-hero-title {
+  font-size: clamp(1.9rem, 5vw, 2.9rem);
+  font-weight: 900;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
   text-wrap: balance;
 }
 
@@ -69,7 +83,7 @@
   font-size: clamp(2.5rem, 11vw, 5.5rem);
   font-weight: 900;
   line-height: 1.05;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   text-wrap: balance;
 }
 
@@ -89,12 +103,19 @@
 
 .mb-tactile {
   box-shadow: 0 4px 0 var(--lip, #CBD5E1);
-  transition: transform 75ms ease-out, box-shadow 75ms ease-out, background-color 120ms ease;
+  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 110ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 120ms ease,
+    filter 120ms ease;
+}
+
+.mb-tactile:hover:not(:disabled) {
+  filter: brightness(1.02);
 }
 
 .mb-tactile:active:not(:disabled) {
-  transform: translateY(4px);
-  box-shadow: 0 0 0 var(--lip, #CBD5E1);
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--lip, #CBD5E1);
 }
 
 .mb-tactile:disabled {
@@ -105,11 +126,125 @@
 .mb-surface {
   background-color: var(--mb-surface);
   border: 2px solid var(--mb-border);
-  border-radius: 1.25rem;
+  border-radius: 1.35rem;
+  box-shadow: 0 3px 0 rgba(214, 203, 182, 0.72);
+}
+
+.mb-game-card {
+  background-color: var(--mb-surface);
+  border: 2px solid var(--mb-border);
+  border-radius: 1.35rem;
+  box-shadow: 0 4px 0 var(--lip, #D6CBB6);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 140ms ease;
+}
+
+.mb-game-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--accent, #0072B2);
+  box-shadow: 0 6px 0 var(--lip, #D6CBB6);
+}
+
+.mb-game-card:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--lip, #D6CBB6);
+}
+
+.mb-header-btn {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 0.9rem;
+  background-color: #FFFFFF;
+  border: 2px solid var(--mb-border);
+  box-shadow: 0 3px 0 var(--mb-lip);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mb-ink);
+  transition: transform 100ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 100ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 120ms ease;
+}
+
+.mb-header-btn:hover {
+  border-color: #C7BBA4;
+}
+
+.mb-header-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--mb-lip);
+}
+
+@keyframes mb-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mb-float-slow {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(1.5deg);
+  }
+}
+
+@keyframes mb-cal-progress {
+  from {
+    stroke-dashoffset: 276.46;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mb-card-pulse-ok {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.mb-pop-in {
+  animation: mb-pop-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.mb-float-slow {
+  animation: mb-float-slow 3.6s ease-in-out infinite;
+}
+
+.mb-cal-ring {
+  stroke-dasharray: 276.46;
+  animation: mb-cal-progress 1s linear forwards;
+}
+
+.mb-card-feedback {
+  animation: mb-card-pulse-ok 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mb-tactile {
+  .mb-tactile,
+  .mb-game-card,
+  .mb-header-btn {
     transition: none;
+  }
+  .mb-pop-in,
+  .mb-float-slow,
+  .mb-cal-ring,
+  .mb-card-feedback {
+    animation: none;
   }
 }

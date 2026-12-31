@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { Home, Pause, Settings, Smartphone, Sparkles, Vibrate, Volume2, VolumeX, X } from 'lucide-react';
 import type { AppSettings } from '../types/game';
 import { soundEngine } from '../audio/soundEngine';
+import { SensorTester } from './SensorTester';
 
 export interface LayoutProps {
   title: string;
   showHome?: boolean;
   showPause?: boolean;
+  wide?: boolean;
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onHome: () => void;
@@ -34,13 +36,15 @@ const SettingRow: React.FC<SettingRowProps> = ({
     role="switch"
     aria-checked={checked}
     onClick={onToggle}
-    className="w-full rounded-2xl border-2 border-[#E2E8F0] bg-[#FFFBF2] px-3.5 py-3 flex items-center justify-between gap-3 text-left"
+    className="w-full rounded-2xl bg-[#F6EFE2] hover:bg-[#EFE6D4] px-3.5 py-3 flex items-center justify-between gap-3 text-left transition-colors"
   >
     <div className="flex items-start gap-2.5 min-w-0">
-      <div className="mt-0.5 text-[#0072B2] shrink-0">{icon}</div>
+      <div className="w-8 h-8 rounded-xl bg-white text-[#0072B2] flex items-center justify-center shrink-0 shadow-[0_2px_0_#D6CBB6]">
+        {icon}
+      </div>
       <div className="min-w-0">
-        <div className="text-sm font-black text-[#1A2238]">{title}</div>
-        <div className="text-xs font-semibold text-[#4A5568]">{description}</div>
+        <div className="text-sm font-black text-[#1A2238] leading-tight">{title}</div>
+        <div className="text-xs font-semibold text-[#4A5568] leading-snug mt-0.5">{description}</div>
       </div>
     </div>
     <span
@@ -58,6 +62,7 @@ export const Layout: React.FC<LayoutProps> = ({
   title,
   showHome = false,
   showPause = false,
+  wide = false,
   settings,
   onUpdateSettings,
   onHome,
@@ -75,12 +80,14 @@ export const Layout: React.FC<LayoutProps> = ({
     }
   };
 
+  const containerWidth = wide ? 'max-w-5xl' : 'max-w-2xl';
+
   return (
-    <div className="min-h-screen bg-[#FFFBF2] text-[#1A2238] flex flex-col">
-      <header className="sticky top-0 z-30 bg-[#FFFBF2]/95 backdrop-blur-sm border-b-2 border-[#E2E8F0] px-3 py-2">
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            {showHome && (
+    <div className="min-h-screen text-[#1A2238] flex flex-col">
+      <header className="sticky top-0 z-30 bg-[#FFFBF2]/92 backdrop-blur-md border-b-2 border-[#E5DCCB] px-3 sm:px-5 py-2.5">
+        <div className={`${containerWidth} mx-auto flex items-center justify-between gap-3`}>
+          <div className="flex items-center gap-2.5 min-w-0">
+            {showHome ? (
               <button
                 type="button"
                 onClick={() => {
@@ -88,15 +95,23 @@ export const Layout: React.FC<LayoutProps> = ({
                   onHome();
                 }}
                 aria-label="Kembali ke Beranda"
-                className="min-w-[48px] min-h-[48px] rounded-2xl bg-white border-2 border-[#E2E8F0] flex items-center justify-center text-[#1A2238] shrink-0"
+                className="mb-header-btn shrink-0"
               >
                 <Home className="w-5 h-5" />
               </button>
+            ) : (
+              <img
+                src="./icon.svg"
+                alt="MainBertiga"
+                className="w-10 h-10 rounded-xl shadow-[0_3px_0_#005586] shrink-0 select-none"
+              />
             )}
-            <span className="text-lg font-black truncate text-[#1A2238]">{title}</span>
+            <span className="text-lg sm:text-xl font-black tracking-tight truncate text-[#1A2238] whitespace-nowrap">
+              {title}
+            </span>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {showPause && onPause && (
               <button
                 type="button"
@@ -105,7 +120,7 @@ export const Layout: React.FC<LayoutProps> = ({
                   onPause();
                 }}
                 aria-label="Jeda Permainan"
-                className="min-w-[48px] min-h-[48px] rounded-2xl bg-white border-2 border-[#E2E8F0] flex items-center justify-center text-[#1A2238]"
+                className="mb-header-btn"
               >
                 <Pause className="w-5 h-5" />
               </button>
@@ -115,7 +130,7 @@ export const Layout: React.FC<LayoutProps> = ({
               type="button"
               onClick={() => toggleSetting('soundEnabled')}
               aria-label={settings.soundEnabled ? 'Matikan Suara' : 'Nyalakan Suara'}
-              className="min-w-[48px] min-h-[48px] rounded-2xl bg-white border-2 border-[#E2E8F0] flex items-center justify-center text-[#1A2238]"
+              className="mb-header-btn"
             >
               {settings.soundEnabled ? (
                 <Volume2 className="w-5 h-5 text-[#0072B2]" />
@@ -131,7 +146,7 @@ export const Layout: React.FC<LayoutProps> = ({
                 setSettingsOpen(true);
               }}
               aria-label="Buka Pengaturan"
-              className="min-w-[48px] min-h-[48px] rounded-2xl bg-white border-2 border-[#E2E8F0] flex items-center justify-center text-[#1A2238]"
+              className="mb-header-btn"
             >
               <Settings className="w-5 h-5" />
             </button>
@@ -139,7 +154,7 @@ export const Layout: React.FC<LayoutProps> = ({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-4 flex flex-col">
+      <main className={`flex-1 w-full ${containerWidth} mx-auto px-4 sm:px-6 py-3.5 sm:py-4 flex flex-col`}>
         {children}
       </main>
 
@@ -150,11 +165,13 @@ export const Layout: React.FC<LayoutProps> = ({
           aria-labelledby="settings-drawer-title"
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1A2238]/60 p-3 sm:p-4"
         >
-          <div className="w-full max-w-md mb-surface p-5 flex flex-col gap-3.5 max-h-[88vh] overflow-y-auto">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Settings className="w-5 h-5 text-[#0072B2]" />
-                <h2 id="settings-drawer-title" className="text-xl font-black text-[#1A2238]">
+          <div className="w-full max-w-md mb-surface p-5 flex flex-col gap-3 max-h-[90vh] overflow-y-auto mb-pop-in">
+            <div className="flex items-center justify-between gap-2 pb-1">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#0072B2] text-white flex items-center justify-center shadow-[0_2px_0_#005586]">
+                  <Settings className="w-5 h-5" />
+                </div>
+                <h2 id="settings-drawer-title" className="text-xl font-black tracking-tight text-[#1A2238]">
                   Pengaturan
                 </h2>
               </div>
@@ -165,14 +182,14 @@ export const Layout: React.FC<LayoutProps> = ({
                   setSettingsOpen(false);
                 }}
                 aria-label="Tutup Pengaturan"
-                className="min-w-[48px] min-h-[48px] rounded-xl bg-[#FFFBF2] border-2 border-[#E2E8F0] flex items-center justify-center text-[#1A2238]"
+                className="mb-header-btn"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <SettingRow
-              icon={<Volume2 className="w-5 h-5" />}
+              icon={<Volume2 className="w-4 h-4" />}
               title="Efek Suara"
               description="Bunyi tombol, hitung mundur, dan selebrasi."
               checked={settings.soundEnabled}
@@ -180,7 +197,7 @@ export const Layout: React.FC<LayoutProps> = ({
             />
 
             <SettingRow
-              icon={<Vibrate className="w-5 h-5" />}
+              icon={<Vibrate className="w-4 h-4" />}
               title="Getaran Lembut"
               description="Umpan balik getar singkat pada perangkat Android."
               checked={settings.vibrationEnabled}
@@ -188,19 +205,25 @@ export const Layout: React.FC<LayoutProps> = ({
             />
 
             <SettingRow
-              icon={<Smartphone className="w-5 h-5" />}
+              icon={<Sparkles className="w-4 h-4" />}
+              title="Bantuan Usia (SD)"
+              description="Beri tambahan waktu & petunjuk ramah bagi pemain SD."
+              checked={settings.ageAssistEnabled}
+              onToggle={() => toggleSetting('ageAssistEnabled')}
+            />
+
+            <SettingRow
+              icon={<Smartphone className="w-4 h-4" />}
               title="Balik Arah Sensor"
               description="Tukar arah angguk/dongak jika terasa terbalik di HP."
               checked={settings.invertTilt}
               onToggle={() => toggleSetting('invertTilt')}
             />
 
-            <SettingRow
-              icon={<Sparkles className="w-5 h-5" />}
-              title="Bantuan Usia (SD)"
-              description="Beri tambahan waktu & petunjuk ramah bagi pemain SD."
-              checked={settings.ageAssistEnabled}
-              onToggle={() => toggleSetting('ageAssistEnabled')}
+            <SensorTester
+              compact
+              invertTilt={settings.invertTilt}
+              onToggleInvert={() => toggleSetting('invertTilt')}
             />
           </div>
         </div>
