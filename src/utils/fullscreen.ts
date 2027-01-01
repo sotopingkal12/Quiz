@@ -12,6 +12,8 @@ interface ScreenOrientationWithLock {
   unlock?: () => void;
 }
 
+let didLockOrientation = false;
+
 export function isFullscreenSupported(): boolean {
   if (typeof document === 'undefined') return false;
   const el = document.documentElement as ElementWithWebkitFS;
@@ -22,6 +24,17 @@ export function isFullscreenActive(): boolean {
   if (typeof document === 'undefined') return false;
   const doc = document as DocumentWithWebkitFS;
   return Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+}
+
+export function subscribeFullscreenChange(callback: (active: boolean) => void): () => void {
+  if (typeof document === 'undefined') return () => undefined;
+  const handler = () => callback(isFullscreenActive());
+  document.addEventListener('fullscreenchange', handler);
+  document.addEventListener('webkitfullscreenchange', handler);
+  return () => {
+    document.removeEventListener('fullscreenchange', handler);
+    document.removeEventListener('webkitfullscreenchange', handler);
+  };
 }
 
 /**
@@ -56,6 +69,7 @@ export async function enterFullscreenLandscape(): Promise<{
       try {
         await ori.lock('landscape');
         orientationLocked = true;
+        didLockOrientation = true;
       } catch {
         orientationLocked = false;
       }
@@ -66,11 +80,18 @@ export async function enterFullscreenLandscape(): Promise<{
 }
 
 export async function exitFullscreenAndUnlock(): Promise<void> {
-  if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.unlock === 'function') {
+  if (
+    didLockOrientation &&
+    typeof screen !== 'undefined' &&
+    screen.orientation &&
+    typeof screen.orientation.unlock === 'function'
+  ) {
     try {
       screen.orientation.unlock();
     } catch {
       // Ignore unsupported unlock
+    } finally {
+      didLockOrientation = false;
     }
   }
 

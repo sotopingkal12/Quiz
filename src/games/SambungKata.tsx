@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Link2, Play, X } from 'lucide-react';
+import { Check, Link2, X } from 'lucide-react';
 import type { MiniGameProps, PlayerIndex } from '../types/game';
-import { getLastSyllable, normalizeIdAffix, shuffleArray } from '../utils/textNorm';
+import { getLastSyllable, hasIndonesianVowel, isSingleIndonesianWord, normalizeIdAffix, shuffleArray } from '../utils/textNorm';
 import { soundEngine } from '../audio/soundEngine';
 import { PlayerBadge } from '../components/PlayerBadge';
 import { ClueMicBar } from '../components/ClueMicBar';
 import { TactileButton } from '../components/TactileButton';
+import { useRuleDeck } from '../components/RuleFlashcards';
+import { GameSetupShell } from '../components/GameSetupShell';
 
 type Phase = 'SETUP' | 'PLAYING';
 type ChainRule = 'SYLLABLE' | 'LETTER';
@@ -34,6 +36,7 @@ export const SambungKata: React.FC<MiniGameProps> = ({
   onRoundComplete,
 }) => {
   const [phase, setPhase] = useState<Phase>('SETUP');
+  const ruleDeck = useRuleDeck('sambung_kata');
   const [rule, setRule] = useState<ChainRule>('SYLLABLE');
   const [turnsPerPlayer, setTurnsPerPlayer] = useState<TurnsOption>(3);
 
@@ -46,6 +49,7 @@ export const SambungKata: React.FC<MiniGameProps> = ({
   const [highlights, setHighlights] = useState<{ label: string; status: 'correct' | 'skip' | 'info' }[]>([]);
   const [timeLeft, setTimeLeft] = useState<number>(12);
   const [pendingWord, setPendingWord] = useState<string | null>(null);
+  const [canUndo, setCanUndo] = useState<boolean>(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const totalTurns = turnsPerPlayer * 3;
@@ -112,6 +116,9 @@ export const SambungKata: React.FC<MiniGameProps> = ({
       advanceTurn(rawScores, nextActions, nextHighlights, `Waktu habis! ${activePlayer.name} dapat 0 poin, lanjut!`);
       return;
     }
+    if (timeLeft <= 3 && timeLeft > 0) {
+      soundEngine.play('tick', { haptic: false });
+    }
     const id = window.setTimeout(() => {
       setTimeLeft((t) => Math.max(0, t - 1));
     }, 1000);
@@ -146,6 +153,7 @@ export const SambungKata: React.FC<MiniGameProps> = ({
       { label: `${activePlayer.name}: ${word}`, status: 'correct' as const },
     ];
 
+    setCanUndo(true);
     setChainWords((prev) => [...prev, word]);
     setChainRoots((prev) => [...prev, norm]);
     setWordOwners((prev) => [...prev, activePlayerIdx]);
@@ -165,6 +173,14 @@ export const SambungKata: React.FC<MiniGameProps> = ({
     }
 
     const lettersOnly = cleaned.replace(/[^a-z]/g, '');
+    if (!isSingleIndonesianWord(cleaned) || lettersOnly.length < 3 || !hasIndonesianVowel(lettersOnly)) {
+      soundEngine.play('wrong');
+      return { accepted: false, message: '1 kata (≥3 huruf)' };
+    }
+    if (lettersOnly === targetChunk) {
+      soundEngine.play('wrong');
+      return { accepted: false, message: 'Jangan ulang target' };
+    }
     if (!lettersOnly.startsWith(targetChunk)) {
       setPendingWord(cleaned);
       setNotice(`"${cleaned}" tidak berawalan "${targetChunk.toUpperCase()}". Host tentukan Sah / Tolak.`);
@@ -176,7 +192,8 @@ export const SambungKata: React.FC<MiniGameProps> = ({
   };
 
   const handleUndoLast = () => {
-    if (chainWords.length <= 1) return;
+    if (chainWords.length <= 1 || !canUndo) return;
+    setCanUndo(false);
     const lastOwner = wordOwners[wordOwners.length - 1];
     setChainWords((prev) => prev.slice(0, -1));
     setChainRoots((prev) => prev.slice(0, -1));
@@ -202,73 +219,61 @@ export const SambungKata: React.FC<MiniGameProps> = ({
 
   if (phase === 'SETUP') {
     return (
-      <div className="flex-1 flex flex-col justify-center gap-5">
-        <div className="mb-surface p-6 text-center flex flex-col items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-[#009E73] text-[#1A2238] flex items-center justify-center shadow-[0_4px_0_#007354]">
-            <Link2 className="w-9 h-9" />
-          </div>
-          <h1 className="mb-card-title text-[#1A2238]">Sambung Kata</h1>
-          <p className="mb-body text-[#4A5568] max-w-md">
-            Sambung kata bergiliran tanpa eliminasi! Jika waktu habis, skor 0 dan giliran langsung lanjut.
-          </p>
-          <p className="text-xs font-bold text-[#4A5568]">
-            Timer: 12 detik (SD) · 8 detik (SMP) · {totalTurns} giliran total.
-          </p>
-
-          <div className="inline-flex rounded-xl bg-[#FFFBF2] border-2 border-[#E2E8F0] p-1 gap-1">
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.play('tap');
-                setRule('SYLLABLE');
-              }}
-              className={`min-h-[44px] px-4 rounded-lg text-sm font-extrabold ${
-                rule === 'SYLLABLE' ? 'bg-[#1A2238] text-white' : 'text-[#4A5568]'
-              }`}
-            >
-              Suku Kata Terakhir
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.play('tap');
-                setRule('LETTER');
-              }}
-              className={`min-h-[44px] px-4 rounded-lg text-sm font-extrabold ${
-                rule === 'LETTER' ? 'bg-[#1A2238] text-white' : 'text-[#4A5568]'
-              }`}
-            >
-              Huruf Terakhir
-            </button>
-          </div>
-
-          <div className="flex flex-col items-center gap-1.5">
-            <span className="text-xs font-extrabold text-[#4A5568]">Giliran per Pemain</span>
-            <div className="inline-flex rounded-xl bg-[#FFFBF2] border-2 border-[#E2E8F0] p-1 gap-1">
-              {TURN_OPTIONS.map((count) => (
-                <button
-                  key={count}
-                  type="button"
-                  onClick={() => {
-                    soundEngine.play('tap');
-                    setTurnsPerPlayer(count);
-                  }}
-                  className={`min-h-[40px] px-4 rounded-lg text-sm font-extrabold tabular-nums ${
-                    turnsPerPlayer === count ? 'bg-[#0072B2] text-white' : 'text-[#4A5568]'
-                  }`}
-                >
-                  {count}×
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <TactileButton variant="primary" onClick={handleStart} className="w-full max-w-sm mt-1">
-            <Play className="w-5 h-5" />
-            Mulai Sambung Kata
-          </TactileButton>
+      <GameSetupShell
+        gameId="sambung_kata"
+        title="Sambung Kata"
+        icon={<Link2 className="w-7 h-7" />}
+        iconBg="#009E73"
+        iconColor="#1A2238"
+        iconLip="#007354"
+        onStart={handleStart}
+        ruleDeck={ruleDeck}
+      >
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F6EFE2]">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.play('tap');
+              setRule('SYLLABLE');
+            }}
+            className={`min-h-[44px] rounded-lg text-sm font-extrabold ${
+              rule === 'SYLLABLE' ? 'bg-[#1A2238] text-white' : 'text-[#4A5568]'
+            }`}
+          >
+            Suku Kata
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.play('tap');
+              setRule('LETTER');
+            }}
+            className={`min-h-[44px] rounded-lg text-sm font-extrabold ${
+              rule === 'LETTER' ? 'bg-[#1A2238] text-white' : 'text-[#4A5568]'
+            }`}
+          >
+            Huruf
+          </button>
         </div>
-      </div>
+
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#F6EFE2]">
+          {TURN_OPTIONS.map((count) => (
+            <button
+              key={count}
+              type="button"
+              onClick={() => {
+                soundEngine.play('tap');
+                setTurnsPerPlayer(count);
+              }}
+              className={`min-h-[44px] rounded-lg text-sm font-extrabold tabular-nums ${
+                turnsPerPlayer === count ? 'bg-[#0072B2] text-white' : 'text-[#4A5568]'
+              }`}
+            >
+              {count}× Giliran
+            </button>
+          ))}
+        </div>
+      </GameSetupShell>
     );
   }
 
@@ -310,9 +315,7 @@ export const SambungKata: React.FC<MiniGameProps> = ({
           <div className="mb-prompt-huge text-[#0072B2] uppercase">{targetChunk}</div>
         </div>
 
-        <p className="text-sm font-extrabold text-[#1A2238]">
-          Giliran: {activePlayer.symbol} {activePlayer.name} ({activePlayer.ageTier})
-        </p>
+
 
         {notice && (
           <p className="text-xs font-bold text-[#007354] max-w-sm">{notice}</p>
@@ -331,7 +334,7 @@ export const SambungKata: React.FC<MiniGameProps> = ({
                 soundEngine.play('skip');
                 setPendingWord(null);
                 setNotice(`Host menolak "${pendingWord}". Coba kata lain!`);
-                setTimeLeft((t) => Math.max(3, t));
+                setTimeLeft((t) => Math.max(1, t));
               }}
             >
               <X className="w-5 h-5" />

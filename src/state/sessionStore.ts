@@ -3,6 +3,8 @@ import type {
   AgeTier,
   AppSettings,
   DifficultyFilter,
+  KartuTakdirId,
+  MedleyState,
   MiniGameId,
   Player,
   PlayerIndex,
@@ -12,7 +14,8 @@ import type {
   WordPack,
 } from '../types/game';
 import { soundEngine } from '../audio/soundEngine';
-import { buildMedleyQueue, computeRoundMedleyDelta } from '../utils/medleyScoring';
+import { drawTakdirChoices, resolveTakdirPicker } from '../utils/kartuTakdir';
+import { buildMedleyQueue, computeRoundMedleyDelta, isCoopGameId } from '../utils/medleyScoring';
 
 const STORAGE_KEY = 'mainbertiga_session_v1';
 const SCHEMA_VERSION = 1;
@@ -177,6 +180,32 @@ function loadPersistedState(): SessionState {
     };
 
     const customPacks = sanitizeCustomPacks(parsed.customPacks);
+    const restoredMedley: MedleyState | null =
+      parsed.medley &&
+      parsed.medley.active === true &&
+      Array.isArray(parsed.medley.queue) &&
+      parsed.medley.queue.length > 0
+        ? {
+            active: true,
+            queue: parsed.medley.queue,
+            currentIndex:
+              typeof parsed.medley.currentIndex === 'number' ? parsed.medley.currentIndex : 0,
+            medleyPoints:
+              Array.isArray(parsed.medley.medleyPoints) && parsed.medley.medleyPoints.length === 3
+                ? (parsed.medley.medleyPoints as [number, number, number])
+                : [0, 0, 0],
+            completedResults: Array.isArray(parsed.medley.completedResults)
+              ? parsed.medley.completedResults
+              : [],
+            activeTakdirCard: parsed.medley.activeTakdirCard ?? null,
+            takdirHistory: Array.isArray(parsed.medley.takdirHistory)
+              ? parsed.medley.takdirHistory
+              : [],
+            pendingTakdirChoices: parsed.medley.pendingTakdirChoices ?? null,
+            pendingTakdirPicker: parsed.medley.pendingTakdirPicker ?? null,
+            lastRoundMeta: parsed.medley.lastRoundMeta ?? null,
+          }
+        : null;
 
     return {
       ...fallback,
@@ -186,6 +215,7 @@ function loadPersistedState(): SessionState {
       turnOffset,
       settings,
       customPacks,
+      medley: restoredMedley,
       lastSavedAt: typeof parsed.lastSavedAt === 'number' ? parsed.lastSavedAt : Date.now(),
     };
   } catch {
@@ -202,6 +232,7 @@ export type SessionAction =
   | { type: 'START_MEDLEY'; queue?: MiniGameId[] }
   | { type: 'COMPLETE_ROUND'; payload: RoundCompletePayload }
   | { type: 'NEXT_MEDLEY_GAME' }
+  | { type: 'SELECT_TAKDIR_CARD'; cardId: KartuTakdirId }
   | { type: 'GO_PODIUM' }
   | { type: 'GO_HOME' }
   | { type: 'RESET_SCORES' }
@@ -268,6 +299,11 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
           currentIndex: 0,
           medleyPoints: [0, 0, 0],
           completedResults: [],
+          activeTakdirCard: null,
+          takdirHistory: [null],
+          pendingTakdirChoices: null,
+          pendingTakdirPicker: null,
+          lastRoundMeta: null,
         },
         lastRoundResult: null,
         lastSavedAt: now,
@@ -278,11 +314,17 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       const nextTurnOffset = ((state.turnOffset + 1) % 3) as PlayerIndex;
 
       if (state.medley?.active) {
-        const { points: delta } = computeRoundMedleyDelta(payload);
+        const roundIndex = state.medley.currentIndex;
+        const activeCard = state.medley.activeTakdirCard ?? null;
+        const { points: delta, catchUpApplied, takdirNote } = computeRoundMedleyDelta(payload, {
+          roundIndex,
+          medleyPointsBefore: state.medley.medleyPoints,
+          activeTakdirCard: activeCard,
+        });
         const medleyPoints: [number, number, number] = [
-          state.medley.medleyPoints[0] + delta[0],
-          state.medley.medleyPoints[1] + delta[1],
-          state.medley.medleyPoints[2] + delta[2],
+          Math.max(0, state.medley.medleyPoints[0] + delta[0]),
+          Math.max(0, state.medley.medleyPoints[1] + delta[1]),
+          Math.max(0, state.medley.medleyPoints[2] + delta[2]),
         ];
         const players = state.players.map((p, idx) => ({
           ...p,
@@ -299,6 +341,13 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
             ...state.medley,
             medleyPoints,
             completedResults: [...state.medley.completedResults, payload],
+            lastRoundMeta: {
+              roundIndex,
+              points: delta,
+              cardId: activeCard,
+              takdirNote,
+              catchUpApplied,
+            },
           },
           lastSavedAt: now,
         };
@@ -326,11 +375,41 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       if (nextIndex >= state.medley.queue.length) {
         return { ...state, screen: 'FINAL_PODIUM', lastSavedAt: now };
       }
+      const nextGameId = state.medley.queue[nextIndex];
+      const nextMode = isCoopGameId(nextGameId) ? 'COOP' : 'COMPETITIVE';
+      const choices = drawTakdirChoices(nextIndex, nextMode, state.medley.medleyPoints);
+      const picker = resolveTakdirPicker(state.medley.medleyPoints);
+      return {
+        ...state,
+        medley: {
+          ...state.medley,
+          pendingTakdirChoices: choices,
+          pendingTakdirPicker: picker,
+        },
+        lastSavedAt: now,
+      };
+    }
+    case 'SELECT_TAKDIR_CARD': {
+      if (!state.medley?.active) return state;
+      const nextIndex = state.medley.currentIndex + 1;
+      if (nextIndex >= state.medley.queue.length) {
+        return { ...state, screen: 'FINAL_PODIUM', lastSavedAt: now };
+      }
+      const history = [...(state.medley.takdirHistory ?? [])];
+      history[nextIndex] = action.cardId;
       return {
         ...state,
         screen: 'PLAYING',
         selectedGame: state.medley.queue[nextIndex],
-        medley: { ...state.medley, currentIndex: nextIndex },
+        medley: {
+          ...state.medley,
+          currentIndex: nextIndex,
+          activeTakdirCard: action.cardId,
+          takdirHistory: history,
+          pendingTakdirChoices: null,
+          pendingTakdirPicker: null,
+          lastRoundMeta: null,
+        },
         lastRoundResult: null,
         lastSavedAt: now,
       };
@@ -421,6 +500,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         turnOffset: state.turnOffset,
         settings: state.settings,
         customPacks: state.customPacks,
+        medley: state.medley?.active ? state.medley : null,
         lastSavedAt: state.lastSavedAt,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
@@ -446,6 +526,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     state.turnOffset,
     state.settings,
     state.customPacks,
+    state.medley,
     state.lastSavedAt,
   ]);
 

@@ -4,7 +4,6 @@ import {
   Check,
   Mic,
   MicOff,
-  Play,
   RefreshCw,
   SkipForward,
   Sparkles,
@@ -19,6 +18,8 @@ import { soundEngine } from '../audio/soundEngine';
 import { PlayerBadge } from '../components/PlayerBadge';
 import { PrivacyHandoff } from '../components/PrivacyHandoff';
 import { TactileButton } from '../components/TactileButton';
+import { useRuleDeck } from '../components/RuleFlashcards';
+import { GameSetupShell } from '../components/GameSetupShell';
 
 type Phase =
   | 'SETUP'
@@ -65,9 +66,14 @@ function autoFlagClues(entries: Omit<ClueEntry, 'autoFlagReason' | 'canceled'>[]
 
   return entries.map((e) => {
     const rawCompact = e.text.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const isSubstringLeak =
+      rawCompact.length >= 4 &&
+      targetDisplayLower.length >= 4 &&
+      (targetDisplayLower.includes(rawCompact) || rawCompact.includes(targetDisplayLower));
     const isTargetLeak =
       targetNorms.includes(e.norm) ||
       rawCompact === targetDisplayLower ||
+      isSubstringLeak ||
       target.display
         .toLowerCase()
         .split(/\s+/)
@@ -108,6 +114,7 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
 }) => {
   const { state } = useSession();
   const [phase, setPhase] = useState<Phase>('SETUP');
+  const ruleDeck = useRuleDeck('just_one_coop');
   const [deck, setDeck] = useState<PromptCard[]>([]);
   const [deckCursor, setDeckCursor] = useState<number>(0);
   const [roundIdx, setRoundIdx] = useState<number>(0);
@@ -295,6 +302,12 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
   };
 
   const toggleClueCancel = (clueId: string) => {
+    const targetItem = clues.find((c) => c.id === clueId);
+    // Lock target-word leak flags so players cannot override leaked secret words
+    if (targetItem && targetItem.autoFlagReason === 'Mirip kata rahasia' && targetItem.canceled) {
+      soundEngine.play('wrong');
+      return;
+    }
     soundEngine.play('tap');
     setClues((prev) =>
       prev.map((item) => (item.id === clueId ? { ...item, canceled: !item.canceled } : item))
@@ -381,7 +394,8 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
     const isCorrect = status === 'correct';
     if (isCorrect) {
       soundEngine.play('correct');
-      soundEngine.vibrate(35);
+    } else if (status === 'wrong') {
+      soundEngine.play('wrong');
     } else {
       soundEngine.play('skip');
     }
@@ -425,40 +439,17 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
 
   if (phase === 'SETUP') {
     return (
-      <div className="flex flex-col gap-4 pb-6">
-        <section className="mb-surface p-5 flex flex-col gap-3 text-center">
-          <div className="mx-auto w-14 h-14 rounded-2xl bg-[#E69F00] text-[#1A2238] flex items-center justify-center shadow-[0_4px_0_#B57D00]">
-            <Sparkles className="w-7 h-7" />
-          </div>
-          <h1 className="mb-card-title text-[#1A2238]">Just One Co-op</h1>
-          <p className="text-sm font-semibold text-[#4A5568]">
-            Main kompak 3 pemain selama <strong>{TOTAL_ROUNDS} ronde</strong>! Setiap ronde, 2 pemberi
-            petunjuk menulis masing-masing <strong>2 kata berbeda</strong> (total 4 petunjuk). Kata
-            yang kembar atau mirip jawaban akan dicoret sebelum penebak melihatnya!
-          </p>
-        </section>
-
-        <section className="mb-surface p-4 flex flex-col gap-2.5 text-sm font-semibold text-[#4A5568]">
-          <div className="font-black text-[#1A2238]">Aturan Singkat 3 Pemain</div>
-          <ul className="list-disc pl-5 flex flex-col gap-1">
-            <li>Setiap petunjuk wajib 1 kata (kata ulang seperti <strong>kupu-kupu</strong> sah).</li>
-            <li>Petunjuk kembar atau bocor akar kata otomatis ditandai di layar Cek Petunjuk.</li>
-            <li>Jika semua 4 petunjuk bentrok, ronde di-pass otomatis tanpa penalti!</li>
-            <li>Penebak menjawab secara lisan, lalu juri menekan Benar / Salah / Lewati.</li>
-          </ul>
-        </section>
-
-        <div className="grid grid-cols-3 gap-2">
-          {players.map((p) => (
-            <PlayerBadge key={p.id} player={p} compact showScore={false} />
-          ))}
-        </div>
-
-        <TactileButton variant="correct" size="lg" onClick={startGame}>
-          <Play className="w-5 h-5" />
-          Mulai Just One ({TOTAL_ROUNDS} Ronde)
-        </TactileButton>
-      </div>
+      <GameSetupShell
+        gameId="just_one_coop"
+        title="Just One Co-op"
+        icon={<Sparkles className="w-7 h-7" />}
+        iconBg="#E69F00"
+        iconColor="#1A2238"
+        iconLip="#B57D00"
+        startVariant="correct"
+        onStart={startGame}
+        ruleDeck={ruleDeck}
+      />
     );
   }
 
@@ -466,8 +457,8 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
     return (
       <PrivacyHandoff
         player={activeClueGiver}
-        subtitle={`Pemberi Petunjuk ${clueStep + 1}/2 untuk ${guesser.name}`}
-        warningText={`${guesser.name} (Penebak) jangan melihat layar!`}
+        subtitle={`Petunjuk ${clueStep + 1}/2 · ${guesser.name}`}
+        warningText={`${guesser.name} jangan intip!`}
         onUnlock={() => setPhase('ENTER_CLUES')}
       />
     );
@@ -477,9 +468,9 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
     return (
       <PrivacyHandoff
         player={players[clueGiverIds[0]]}
-        subtitle={`Cek Petunjuk Bersama ${players[clueGiverIds[1]].name}`}
-        warningText={`${guesser.name} (Penebak) tetap tutup mata dulu ya!`}
-        buttonLabel="Buka Layar Cek Petunjuk"
+        subtitle={'Cek Petunjuk'}
+        warningText={`${guesser.name} jangan intip!`}
+        buttonLabel="Buka"
         onUnlock={() => setPhase('REVIEW_CLUES')}
       />
     );
@@ -489,8 +480,8 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
     return (
       <PrivacyHandoff
         player={guesser}
-        subtitle={`Saatnya Menebak! (${survivingClues.length} petunjuk tersisa)`}
-        warningText="Pemberi petunjuk jangan memberi kode tambahan."
+        subtitle={`${survivingClues.length} petunjuk tersisa`}
+        warningText="Tanpa kode tambahan."
         onUnlock={() => setPhase('GUESS')}
       />
     );
@@ -502,7 +493,7 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
         <div className="flex items-center justify-between text-xs font-extrabold text-[#4A5568]">
           <span>Ronde {roundIdx + 1} / {TOTAL_ROUNDS}</span>
           <span className="rounded-lg bg-[#009E73]/15 text-[#007354] px-2.5 py-1">
-            Skor Tim: {teamScore}
+            ★ {teamScore}
           </span>
         </div>
 
@@ -515,9 +506,7 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
           <div className="text-3xl font-black text-[#1A2238]">
             {currentCard.emoji} {currentCard.display}
           </div>
-          <span className="text-xs font-semibold text-[#4A5568]">
-            Tulis 2 petunjuk berbeda (1 kata tiap petunjuk) untuk {guesser.name}.
-          </span>
+
         </section>
 
         <form onSubmit={handleSubmitClues} className="mb-surface p-4 flex flex-col gap-3">
@@ -597,7 +586,7 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
 
           <TactileButton type="submit" variant="primary" size="lg">
             <Check className="w-5 h-5" />
-            {clueStep === 0 ? 'Kunci & Oper ke Pemberi 2' : 'Kunci & Cek Petunjuk'}
+            {clueStep === 0 ? 'Kirim & Oper' : 'Kirim & Cek'}
           </TactileButton>
         </form>
       </div>
@@ -615,7 +604,7 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
             Target: {currentCard.emoji} {currentCard.display}
           </div>
           <p className="text-xs font-semibold text-[#4A5568]">
-            Petunjuk kembar atau bocor otomatis dicoret. Ketuk kartu untuk coret / pulihkan manual.
+            Ketuk kartu untuk coret / pulihkan.
           </p>
         </section>
 
@@ -650,7 +639,7 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
                   <span className="text-[10px] font-extrabold text-[#D55E00]">{item.autoFlagReason}</span>
                 ) : (
                   <span className="text-[10px] font-bold text-[#4A5568]">
-                    {item.canceled ? 'Dicoret manual' : 'Aman dipakai'}
+                    {item.canceled ? 'Dicoret' : 'Aktif'}
                   </span>
                 )}
               </button>
@@ -667,7 +656,7 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
           size="lg"
           onClick={handleConfirmReview}
         >
-          {survivingClues.length === 0 ? 'Lihat Hasil Bentrok' : `Berikan ke ${guesser.name}`}
+          {survivingClues.length === 0 ? 'Semua Bentrok' : `Oper ke ${guesser.name}`}
         </TactileButton>
       </div>
     );
@@ -681,17 +670,15 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
           <div className="w-16 h-16 rounded-full bg-[#E69F00] text-[#1A2238] flex items-center justify-center shadow-[0_4px_0_#B57D00]">
             <AlertTriangle className="w-8 h-8" />
           </div>
-          <h2 className="mb-card-title text-[#1A2238]">SEMUA PETUNJUK BENTROK!</h2>
+          <h2 className="mb-card-title text-[#1A2238]">Semua Bentrok!</h2>
           <p className="text-sm font-semibold text-[#4A5568]">
-            {reachedLimit
-              ? 'Sudah 2 kali berturut-turut semua petunjuk bentrok. Ronde ini di-pass otomatis tanpa penalti!'
-              : 'Wah, kompak banget sampai keempat petunjuk kena coret semua! Ambil kata baru tanpa penalti.'}
+            {reachedLimit ? 'Ronde dilewati tanpa penalti.' : 'Ambil kata baru tanpa penalti.'}
           </p>
         </section>
 
         <TactileButton variant="primary" size="lg" onClick={handleRedrawAfterAllCanceled}>
           <RefreshCw className="w-5 h-5" />
-          {reachedLimit ? 'Lanjut Ronde Berikutnya' : 'Ganti Kata Baru (Gratis)'}
+          {reachedLimit ? 'Lanjut' : 'Ganti Kata'}
         </TactileButton>
       </div>
     );
@@ -728,19 +715,16 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
           </div>
         </section>
 
-        <div className="flex items-center justify-between px-1">
-          <span className="text-xs font-extrabold text-[#4A5568]">
-            {useTypedGuess ? 'Mode ketik jawaban aktif' : 'Jawab lisan, lalu juri menilai:'}
-          </span>
+        <div className="flex justify-end px-1">
           <button
             type="button"
             onClick={() => {
               soundEngine.play('tap');
               setUseTypedGuess((prev) => !prev);
             }}
-            className="text-xs font-extrabold text-[#0072B2] underline"
+            className="text-xs font-extrabold text-[#0072B2]"
           >
-            {useTypedGuess ? 'Pakai Tombol Juri' : 'Tebak Ketik (Opsional)'}
+            {useTypedGuess ? 'Tombol Juri' : 'Ketik Jawaban'}
           </button>
         </div>
 
@@ -757,7 +741,7 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <TactileButton type="submit" variant="correct">
                 <Check className="w-5 h-5" />
-                Cek Jawaban
+                Cek
               </TactileButton>
               <TactileButton type="button" variant="neutral" onClick={() => resolveGuess('skip')}>
                 <SkipForward className="w-5 h-5" />
@@ -808,7 +792,7 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
         <h2 className="mb-card-title text-[#1A2238]">{lastOutcome?.word}</h2>
         <p className="text-sm font-semibold text-[#4A5568]">{lastOutcome?.note}</p>
         <div className="rounded-xl bg-[#0072B2]/10 px-4 py-2 text-sm font-black text-[#0072B2]">
-          Total Skor Tim: {teamScore} / {TOTAL_ROUNDS}
+          Tim: {teamScore}/{TOTAL_ROUNDS}
         </div>
       </section>
 
@@ -817,7 +801,7 @@ export const JustOneCoop: React.FC<MiniGameProps> = ({
         size="lg"
         onClick={() => finishRoundOrNext(teamScore, highlights)}
       >
-        {roundIdx + 1 >= TOTAL_ROUNDS ? 'Lihat Hasil Akhir' : 'Ronde Berikutnya'}
+        {roundIdx + 1 >= TOTAL_ROUNDS ? 'Hasil Akhir' : 'Lanjut'}
       </TactileButton>
     </div>
   );

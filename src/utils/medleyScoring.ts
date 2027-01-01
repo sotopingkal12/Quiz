@@ -1,4 +1,11 @@
-import type { MiniGameId, Player, PlayerIndex, RoundCompletePayload } from '../types/game';
+import type {
+  KartuTakdirId,
+  MiniGameId,
+  Player,
+  PlayerIndex,
+  RoundCompletePayload,
+} from '../types/game';
+import { applyKartuTakdirToDelta } from './kartuTakdir';
 import { shuffleArray } from './textNorm';
 
 const COMPETITIVE_POOL: readonly MiniGameId[] = [
@@ -8,9 +15,14 @@ const COMPETITIVE_POOL: readonly MiniGameId[] = [
   'tebak_gaya',
   'bunglon',
   'tebak_gambar_tipuan',
+  'tawar_rahasia',
 ];
 
 const COOP_POOL: readonly MiniGameId[] = ['wavelength_coop', 'just_one_coop'];
+
+export function isCoopGameId(gameId: MiniGameId): boolean {
+  return COOP_POOL.includes(gameId);
+}
 
 /**
  * Standard Competition Ranking Points:
@@ -20,7 +32,8 @@ const COOP_POOL: readonly MiniGameId[] = ['wavelength_coop', 'just_one_coop'];
  */
 export function computeCompetitiveMedleyPoints(
   rawScores: [number, number, number],
-  validActions: [number, number, number]
+  validActions: [number, number, number],
+  isFinalRound = false
 ): [number, number, number] {
   const result: [number, number, number] = [0, 0, 0];
   for (let i = 0; i < 3; i += 1) {
@@ -37,7 +50,11 @@ export function computeCompetitiveMedleyPoints(
       }
     }
     const rank = 1 + strictlyHigher;
-    result[i] = Math.max(1, 4 - rank);
+    if (isFinalRound) {
+      result[i] = rank === 1 ? 4 : rank === 2 ? 2 : 1;
+    } else {
+      result[i] = Math.max(1, 4 - rank);
+    }
   }
   return result;
 }
@@ -64,20 +81,71 @@ export function computeCoopTier(
   return { tier: 'NONE', bonus: 0 };
 }
 
-export function computeRoundMedleyDelta(payload: RoundCompletePayload): {
+export interface RoundMedleyDeltaOptions {
+  roundIndex?: number;
+  medleyPointsBefore?: [number, number, number];
+  activeTakdirCard?: KartuTakdirId | null;
+}
+
+export function computeRoundMedleyDelta(
+  payload: RoundCompletePayload,
+  options: RoundMedleyDeltaOptions = {}
+): {
   points: [number, number, number];
   coopTier?: CoopTier;
+  catchUpApplied: boolean;
+  takdirNote: string | null;
 } {
+  const isFinalRound = options.roundIndex === 2;
+  const before: [number, number, number] = options.medleyPointsBefore ?? [0, 0, 0];
+  let basePoints: [number, number, number];
+  let coopTier: CoopTier | undefined;
+  let catchUpApplied = false;
+
   if (payload.mode === 'COOP') {
     const { tier, bonus } = computeCoopTier(
       payload.gameId,
       payload.coopScore ?? 0,
       payload.coopMaxScore ?? 0
     );
-    return { points: [bonus, bonus, bonus], coopTier: tier };
+    coopTier = tier;
+    basePoints = [bonus, bonus, bonus];
+
+    if (tier === 'GOLD' && options.medleyPointsBefore) {
+      const maxPts = Math.max(before[0], before[1], before[2]);
+      const minPts = Math.min(before[0], before[1], before[2]);
+      if (maxPts - minPts >= 2) {
+        for (let i = 0; i < 3; i += 1) {
+          if (before[i] === minPts) {
+            basePoints[i] += 1;
+            catchUpApplied = true;
+          }
+        }
+      }
+    }
+  } else {
+    basePoints = computeCompetitiveMedleyPoints(
+      payload.rawScores,
+      payload.validActions,
+      isFinalRound
+    );
   }
+
+  const applied = applyKartuTakdirToDelta({
+    cardId: options.activeTakdirCard ?? null,
+    basePoints,
+    rawScores: payload.rawScores,
+    validActions: payload.validActions,
+    mode: payload.mode,
+    medleyPointsBefore: before,
+    isFinalRound,
+  });
+
   return {
-    points: computeCompetitiveMedleyPoints(payload.rawScores, payload.validActions),
+    points: applied.points,
+    coopTier,
+    catchUpApplied,
+    takdirNote: applied.note,
   };
 }
 

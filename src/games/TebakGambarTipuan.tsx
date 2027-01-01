@@ -7,6 +7,8 @@ import { soundEngine } from '../audio/soundEngine';
 import { PlayerBadge } from '../components/PlayerBadge';
 import { PrivacyHandoff } from '../components/PrivacyHandoff';
 import { TactileButton } from '../components/TactileButton';
+import { useRuleDeck } from '../components/RuleFlashcards';
+import { GameSetupShell } from '../components/GameSetupShell';
 
 type Phase =
   | 'SETUP'
@@ -62,8 +64,12 @@ function drawStrokesToCanvas(
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = Math.max(1, Math.round(widthCss));
   const h = Math.max(1, Math.round(heightCss));
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
+  const targetW = Math.round(w * dpr);
+  const targetH = Math.round(h * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // Fill pure white so JPEG export never produces black background
@@ -133,6 +139,7 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
   onRoundComplete,
 }) => {
   const [phase, setPhase] = useState<Phase>('SETUP');
+  const ruleDeck = useRuleDeck('tebak_gambar_tipuan');
   const [totalRounds, setTotalRounds] = useState<3 | 6>(3);
   const [roundIdx, setRoundIdx] = useState<number>(0);
   const [prompts, setPrompts] = useState<DrawfulPrompt[]>([]);
@@ -150,6 +157,7 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
   const [bluffStep, setBluffStep] = useState<0 | 1>(0);
   const [bluffText, setBluffText] = useState<string>('');
   const [bluffError, setBluffError] = useState<string | null>(null);
+  const [realBonusUsed, setRealBonusUsed] = useState<boolean>(false);
   const [bluffTimeLeft, setBluffTimeLeft] = useState<number>(30);
   const [bluffs, setBluffs] = useState<{ authorId: PlayerIndex; text: string; norm: string }[]>([]);
 
@@ -202,6 +210,9 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
   useEffect(() => {
     if (phase !== 'BLUFF' || isPaused) return;
     if (bluffTimeLeft <= 0) return;
+    if (bluffTimeLeft <= 3) {
+      soundEngine.play('tick', { haptic: false });
+    }
     const id = window.setTimeout(() => {
       setBluffTimeLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
@@ -326,6 +337,7 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
     setBluffs([]);
     setBluffText('');
     setBluffError(null);
+    setRealBonusUsed(false);
     setPhase('HANDOFF_BLUFF');
   };
 
@@ -406,17 +418,22 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
     const norm = normalizeTitle(cleaned);
     const realNorm = normalizeTitle(currentPrompt.prompt);
 
-    if (!norm) {
-      soundEngine.play('skip');
-      setBluffError('Ketik 1 judul tipuan terlebih dahulu.');
+    if (!norm || norm.length < 3) {
+      soundEngine.play('wrong');
+      setBluffError('Ketik judul tipuan minimal 3 huruf.');
       return;
     }
 
     if (norm === realNorm) {
-      soundEngine.play('skip');
-      setBluffTimeLeft((prev) => prev + 10);
+      soundEngine.play('wrong');
       setBluffText('');
-      setBluffError('Ups, itu judul aslinya! Buat tipuan lain ya (+10 detik).');
+      if (!realBonusUsed) {
+        setRealBonusUsed(true);
+        setBluffTimeLeft((prev) => prev + 10);
+        setBluffError('Ups, itu judul aslinya! Buat tipuan lain ya (+10 detik, 1×).');
+      } else {
+        setBluffError('Ups, itu masih judul aslinya! Buat judul tipuan yang berbeda.');
+      }
       return;
     }
 
@@ -543,54 +560,35 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
 
   if (phase === 'SETUP') {
     return (
-      <div className="flex flex-col gap-4 pb-6">
-        <section className="mb-surface p-5 flex flex-col gap-3 text-center">
-          <div className="mx-auto w-14 h-14 rounded-2xl bg-[#0072B2] text-white flex items-center justify-center shadow-[0_4px_0_#005586]">
-            <Palette className="w-7 h-7" />
-          </div>
-          <h1 className="mb-card-title text-[#1A2238]">Tebak Gambar Tipuan</h1>
-          <p className="text-sm font-semibold text-[#4A5568]">
-            1 pemain menggambar judul konyol. 2 pemain lain menulis <strong>judul tipuan</strong>,
-            lalu menebak mana judul asli di antara 4 pilihan unik!
-          </p>
-        </section>
-
-        <section className="mb-surface p-4 flex flex-col gap-2.5">
-          <span className="text-xs font-extrabold uppercase tracking-wide text-[#4A5568]">
-            Jumlah Ronde
-          </span>
-          <div className="grid grid-cols-2 gap-2">
-            {([3, 6] as const).map((cnt) => (
-              <button
-                key={cnt}
-                type="button"
-                onClick={() => {
-                  soundEngine.play('tap');
-                  setTotalRounds(cnt);
-                }}
-                className={`min-h-[48px] rounded-xl border-2 text-sm font-extrabold ${
-                  totalRounds === cnt
-                    ? 'bg-[#1A2238] border-[#1A2238] text-white'
-                    : 'bg-[#FFFBF2] border-[#E2E8F0] text-[#4A5568]'
-                }`}
-              >
-                {cnt} Ronde ({cnt / 3}× gambar/pemain)
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <div className="grid grid-cols-3 gap-2">
-          {players.map((p) => (
-            <PlayerBadge key={p.id} player={p} compact showScore={false} />
+      <GameSetupShell
+        gameId="tebak_gambar_tipuan"
+        title="Tebak Gambar Tipuan"
+        icon={<Palette className="w-7 h-7" />}
+        iconBg="#0072B2"
+        iconLip="#005586"
+        onStart={startGame}
+        ruleDeck={ruleDeck}
+      >
+        <div className="grid grid-cols-2 gap-2">
+          {([3, 6] as const).map((cnt) => (
+            <button
+              key={cnt}
+              type="button"
+              onClick={() => {
+                soundEngine.play('tap');
+                setTotalRounds(cnt);
+              }}
+              className={`min-h-[48px] rounded-xl border-2 text-sm font-extrabold ${
+                totalRounds === cnt
+                  ? 'bg-[#1A2238] border-[#1A2238] text-white'
+                  : 'bg-[#FFFBF2] border-[#E2E8F0] text-[#4A5568]'
+              }`}
+            >
+              {cnt} Ronde
+            </button>
           ))}
         </div>
-
-        <TactileButton variant="primary" size="lg" onClick={startGame}>
-          <Play className="w-5 h-5" />
-          Mulai Menggambar!
-        </TactileButton>
-      </div>
+      </GameSetupShell>
     );
   }
 
@@ -598,8 +596,8 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
     return (
       <PrivacyHandoff
         player={artist}
-        subtitle={`Penggambar Ronde ${roundIdx + 1}/${totalRounds}`}
-        warningText="2 pemain lain jangan mengintip judul gambarnya!"
+        subtitle={`R${roundIdx + 1}/${totalRounds} · Gambar`}
+        warningText="Jangan intip!"
         onUnlock={() => setPhase('DRAW')}
       />
     );
@@ -609,8 +607,8 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
     return (
       <PrivacyHandoff
         player={activeBluffer}
-        subtitle="Buat 1 Judul Tipuan untuk gambar ini"
-        warningText="Pemain lain jangan mengintip judul tipuanmu!"
+        subtitle="Tulis judul tipuan"
+        warningText="Jangan intip!"
         onUnlock={openBluffTurn}
       />
     );
@@ -620,8 +618,8 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
     return (
       <PrivacyHandoff
         player={activeVoter}
-        subtitle="Pilih Judul yang Paling Asli!"
-        warningText={`${artist.name} (Penggambar) tidak ikut memilih.`}
+        subtitle="Tebak judul asli"
+        warningText={`${artist.name} menunggu.`}
         onUnlock={() => setPhase('VOTE')}
       />
     );
@@ -633,16 +631,13 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
         <div className="flex items-center justify-between text-xs font-extrabold text-[#4A5568]">
           <span>Ronde {roundIdx + 1} / {totalRounds}</span>
           <span>
-            {artist.symbol} {artist.name} (Penggambar)
+            {artist.symbol} {artist.name}
           </span>
         </div>
 
-        <section className="mb-surface p-3.5 text-center border-2 border-[#0072B2]/30">
-          <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0072B2]">
-            Gambar Judul Ini:
-          </span>
-          <div className="text-xl font-black text-[#1A2238]">{currentPrompt.prompt}</div>
-        </section>
+        <div className="rounded-xl bg-[#0072B2]/10 border border-[#0072B2]/25 px-3.5 py-2 text-center">
+          <div className="text-lg font-black text-[#1A2238] leading-snug">{currentPrompt.prompt}</div>
+        </div>
 
         <div
           ref={canvasWrapRef}
@@ -658,9 +653,8 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
           />
         </div>
 
-        {/* Palette & Tools */}
-        <div className="mb-surface p-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+        <div className="rounded-2xl bg-white border-2 border-[#E5DCCB] px-2.5 py-2 flex items-center justify-between gap-2 overflow-x-auto">
+          <div className="flex items-center gap-1.5 shrink-0">
             {BRUSH_COLORS.map((color) => (
               <button
                 key={color}
@@ -671,29 +665,33 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
                   setBrushColor(color);
                 }}
                 style={{ backgroundColor: color }}
-                className={`w-9 h-9 rounded-full border-2 ${
+                className={`w-8 h-8 rounded-full border-2 shrink-0 ${
                   brushColor === color ? 'border-[#1A2238] scale-110 ring-2 ring-[#0072B2]/40' : 'border-white'
                 }`}
               />
             ))}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 shrink-0">
             {BRUSH_SIZES.map((sz) => (
               <button
                 key={sz.label}
                 type="button"
+                aria-label={`Ukuran ${sz.label}`}
                 onClick={() => {
                   soundEngine.play('tap');
                   setBrushWidth(sz.width);
                 }}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold border-2 ${
+                className={`w-8 h-8 rounded-lg border-2 flex items-center justify-center ${
                   brushWidth === sz.width
                     ? 'bg-[#1A2238] border-[#1A2238] text-white'
                     : 'bg-[#FFFBF2] border-[#E2E8F0] text-[#4A5568]'
                 }`}
               >
-                {sz.label}
+                <span
+                  className="rounded-full bg-current block"
+                  style={{ width: Math.min(14, sz.width + 3), height: Math.min(14, sz.width + 3) }}
+                />
               </button>
             ))}
             <button
@@ -701,7 +699,7 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
               onClick={handleUndoStroke}
               aria-label="Urungkan goresan"
               disabled={strokes.length === 0}
-              className="min-w-[40px] min-h-[38px] rounded-xl border-2 border-[#E2E8F0] bg-[#FFFBF2] text-[#1A2238] flex items-center justify-center disabled:opacity-40"
+              className="w-8 h-8 rounded-lg border-2 border-[#E2E8F0] bg-[#FFFBF2] text-[#1A2238] flex items-center justify-center disabled:opacity-40"
             >
               <Undo2 className="w-4 h-4" />
             </button>
@@ -710,7 +708,7 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
               onClick={handleClearCanvas}
               aria-label="Hapus kanvas"
               disabled={strokes.length === 0}
-              className="min-w-[40px] min-h-[38px] rounded-xl border-2 border-[#E2E8F0] bg-[#FFFBF2] text-[#D55E00] flex items-center justify-center disabled:opacity-40"
+              className="w-8 h-8 rounded-lg border-2 border-[#E2E8F0] bg-[#FFFBF2] text-[#D55E00] flex items-center justify-center disabled:opacity-40"
             >
               <Eraser className="w-4 h-4" />
             </button>
@@ -724,7 +722,7 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
           onClick={handleFinishDrawing}
         >
           <Check className="w-5 h-5" />
-          Selesai Menggambar
+          Selesai
         </TactileButton>
       </div>
     );
@@ -740,7 +738,7 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
               bluffTimeLeft <= 8 ? 'bg-[#D55E00]/15 text-[#D55E00]' : 'bg-[#0072B2]/10 text-[#0072B2]'
             }`}
           >
-            Sisa {bluffTimeLeft} dtk
+            {bluffTimeLeft}d
           </span>
         </div>
 
@@ -749,10 +747,11 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
 
         <form onSubmit={handleSubmitBluff} className="mb-surface p-4 flex flex-col gap-3">
           <label htmlFor="drawful-bluff" className="text-xs font-extrabold text-[#4A5568]">
-            Menurutmu gambar apa ini? Tulis 1 judul tipuan yang meyakinkan!
+            Judul tipuan:
           </label>
           <input
             id="drawful-bluff"
+              maxLength={50}
             type="text"
             value={bluffText}
             onChange={(e) => {
@@ -770,19 +769,19 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
             </p>
           )}
 
-          {bluffTimeLeft === 0 && !bluffText.trim() && (
+          {bluffTimeLeft === 0 && (
             <button
               type="button"
               onClick={handlePickIdeaDecoy}
               className="rounded-xl border-2 border-[#E69F00] bg-[#E69F00]/15 px-3 py-2 text-xs font-extrabold text-[#1A2238]"
             >
-              Waktu habis — Pakai Ide Judul Tipuan Acak
+              Isi ide acak
             </button>
           )}
 
           <TactileButton type="submit" variant="primary" size="lg">
             <Send className="w-5 h-5" />
-            Kunci Tipuan
+            Kirim
           </TactileButton>
         </form>
       </div>
@@ -795,7 +794,7 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
       <div className="flex flex-col gap-3.5 pb-6">
         <div className="flex items-center justify-between text-xs font-extrabold text-[#4A5568]">
           <span>Ronde {roundIdx + 1} / {totalRounds}</span>
-          <span>Penggambar ({artist.name}) tidak ikut memilih</span>
+          <span>{artist.name} menunggu</span>
         </div>
 
         <PlayerBadge player={activeVoter} active showScore={false} />
@@ -803,7 +802,7 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
 
         {sharedLieDetected && (
           <p className="text-center text-xs font-extrabold text-[#0072B2] bg-[#0072B2]/10 rounded-xl px-3 py-1.5">
-            2 tipuan sama persis digabung menjadi 1 pilihan + ditambah pengecoh ekstra!
+            Tipuan kembar digabung.
           </p>
         )}
 
@@ -837,7 +836,7 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
     <div className="flex flex-col gap-3.5 pb-6">
       <section className="mb-surface p-4 text-center flex flex-col gap-2">
         <span className="text-xs font-extrabold uppercase tracking-wider text-[#009E73]">
-          Jawaban Asli ({artist.name})
+          Asli · {artist.name}
         </span>
         <h2 className="mb-card-title text-[#1A2238]">{currentPrompt.prompt}</h2>
         {renderArtPreview()}
@@ -864,7 +863,7 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
                   {opt.kind === 'REAL'
                     ? 'Asli'
                     : opt.kind === 'DECOY'
-                    ? 'Pengecoh Sistem'
+                    ? 'Sistem'
                     : opt.kind === 'SHARED_LIE'
                     ? `Gabungan: ${ownerNames}`
                     : `Tipuan: ${ownerNames}`}
@@ -897,7 +896,7 @@ export const TebakGambarTipuan: React.FC<MiniGameProps> = ({
 
       <TactileButton variant="primary" size="lg" onClick={handleNextRound}>
         <RotateCcw className="w-5 h-5" />
-        {roundIdx + 1 >= totalRounds ? 'Lihat Hasil Akhir' : 'Ronde Berikutnya'}
+        {roundIdx + 1 >= totalRounds ? 'Hasil Akhir' : 'Lanjut'}
       </TactileButton>
     </div>
   );

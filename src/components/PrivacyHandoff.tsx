@@ -1,38 +1,36 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { EyeOff, Hand } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Hand } from 'lucide-react';
 import type { Player } from '../types/game';
 import { soundEngine } from '../audio/soundEngine';
 
 export interface PrivacyHandoffProps {
   player: Player;
-  subtitle?: string;
+  subtitle: string;
   warningText?: string;
   buttonLabel?: string;
   onUnlock: () => void;
 }
 
 const HOLD_DURATION_MS = 600;
-const DOUBLE_TAP_WINDOW_MS = 350;
+const DOUBLE_TAP_WINDOW_MS = 450;
 const RING_RADIUS = 16;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 export const PrivacyHandoff: React.FC<PrivacyHandoffProps> = ({
   player,
-  subtitle = 'Giliranmu sekarang!',
-  warningText = 'Pastikan 2 pemain lain tidak mengintip layar.',
+  subtitle,
+  warningText,
   buttonLabel,
   onUnlock,
 }) => {
   const [holdProgress, setHoldProgress] = useState<number>(0);
-  const [isHolding, setIsHolding] = useState<boolean>(false);
-
-  const confirmLockRef = useRef<boolean>(false);
   const holdTimerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const holdStartRef = useRef<number>(0);
   const lastTapRef = useRef<number>(0);
+  const confirmLockRef = useRef<boolean>(false);
 
-  const clearHold = useCallback(() => {
+  const clearHold = () => {
     if (holdTimerRef.current !== null) {
       window.clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
@@ -41,33 +39,29 @@ export const PrivacyHandoff: React.FC<PrivacyHandoffProps> = ({
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
-    setIsHolding(false);
     setHoldProgress(0);
-  }, []);
+  };
 
   useEffect(() => {
     confirmLockRef.current = false;
     return () => {
       clearHold();
     };
-  }, [player.id, clearHold]);
+  }, [player.id, subtitle]);
 
-  const fireUnlock = useCallback(() => {
+  const fireUnlock = () => {
     if (confirmLockRef.current) return;
     confirmLockRef.current = true;
     clearHold();
-    soundEngine.unlockAudio();
     soundEngine.play('tap');
-    soundEngine.vibrate(25);
     onUnlock();
-  }, [clearHold, onUnlock]);
+  };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (confirmLockRef.current) return;
     e.preventDefault();
     soundEngine.unlockAudio();
 
-    const now = Date.now();
+    const now = performance.now();
     if (now - lastTapRef.current <= DOUBLE_TAP_WINDOW_MS) {
       lastTapRef.current = 0;
       fireUnlock();
@@ -76,8 +70,7 @@ export const PrivacyHandoff: React.FC<PrivacyHandoffProps> = ({
     lastTapRef.current = now;
 
     clearHold();
-    setIsHolding(true);
-    holdStartRef.current = performance.now();
+    holdStartRef.current = now;
 
     const step = (ts: number) => {
       const elapsed = ts - holdStartRef.current;
@@ -94,92 +87,101 @@ export const PrivacyHandoff: React.FC<PrivacyHandoffProps> = ({
     }, HOLD_DURATION_MS);
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fireUnlock();
+    }
+  };
+
   const dashOffset = RING_CIRCUMFERENCE * (1 - holdProgress);
+  const showWarning =
+    Boolean(warningText) &&
+    warningText !== 'Jangan intip!' &&
+    !warningText?.endsWith('jangan intip!');
 
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="privacy-handoff-hold fixed inset-0 z-40 bg-[#FFFBF2] flex flex-col items-center justify-center p-6 text-center select-none"
+      className="privacy-handoff-hold fixed inset-0 z-40 bg-[#FFFBF2] overflow-y-auto flex flex-col items-center justify-center p-5 landscape:p-3 mb-safe-overlay text-center select-none"
     >
-      <div className="w-full max-w-md flex flex-col items-center gap-5">
+      <div className="w-full max-w-sm landscape:max-w-xl my-auto flex flex-col landscape:flex-row items-center justify-center gap-4 landscape:gap-6">
         <div
-          className="w-24 h-24 rounded-full flex items-center justify-center text-5xl font-black"
+          className="w-20 h-20 rounded-full flex items-center justify-center text-4xl font-black shrink-0"
           style={{
             backgroundColor: player.color,
             color: player.textColor,
-            boxShadow: `0 6px 0 ${player.lipColor}`,
+            boxShadow: `0 5px 0 ${player.lipColor}`,
           }}
           aria-hidden="true"
         >
           {player.symbol}
         </div>
 
-        <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#4A5568]">
-          <EyeOff className="w-4 h-4" />
-          <span>Oper HP Sekarang</span>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <h2 className="mb-card-title text-[#1A2238]">Berikan ke {player.name}</h2>
-          <p className="mb-body text-[#4A5568]">{subtitle}</p>
-        </div>
-
-        <p className="text-sm font-extrabold text-[#D55E00] max-w-xs">{warningText}</p>
-
-        <button
-          type="button"
-          onPointerDown={handlePointerDown}
-          onPointerUp={clearHold}
-          onPointerCancel={clearHold}
-          onPointerLeave={clearHold}
-          onContextMenu={(e) => e.preventDefault()}
-          style={{
-            backgroundColor: player.color,
-            color: player.textColor,
-            ['--lip' as string]: player.lipColor,
-          }}
-          className={`privacy-handoff-hold mb-tactile w-full max-w-sm min-h-[76px] px-5 py-3 rounded-2xl font-extrabold flex items-center justify-center gap-3 ${
-            isHolding ? 'translate-y-1 shadow-none' : ''
-          }`}
-        >
-          <svg
-            width="40"
-            height="40"
-            viewBox="0 0 40 40"
-            className="-rotate-90 shrink-0"
-            aria-hidden="true"
-          >
-            <circle
-              cx="20"
-              cy="20"
-              r={RING_RADIUS}
-              fill="none"
-              stroke="currentColor"
-              strokeOpacity="0.28"
-              strokeWidth="4"
-            />
-            <circle
-              cx="20"
-              cy="20"
-              r={RING_RADIUS}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="4"
-              strokeLinecap="round"
-              strokeDasharray={RING_CIRCUMFERENCE}
-              strokeDashoffset={dashOffset}
-            />
-          </svg>
-          <div className="flex flex-col items-start text-left leading-tight">
-            <span className="inline-flex items-center gap-1.5 text-lg font-black">
-              <Hand className="w-5 h-5 shrink-0" />
-              {buttonLabel ?? `Saya ${player.name} — Buka`}
-            </span>
-            <span className="text-xs font-bold opacity-90">
-              Tahan 0,6 detik atau ketuk 2×
-            </span>
+        <div className="flex flex-col items-center landscape:items-start landscape:text-left gap-2 flex-1 min-w-0">
+          <div className="flex flex-col gap-0.5">
+            <h2 className="mb-card-title text-[#1A2238]">{player.name}</h2>
+            <p className="text-sm font-bold text-[#4A5568]">{subtitle}</p>
           </div>
-        </button>
+
+          {showWarning && (
+            <p className="text-xs font-extrabold text-[#D55E00]">{warningText}</p>
+          )}
+
+          <button
+            type="button"
+            onPointerDown={handlePointerDown}
+            onPointerUp={clearHold}
+            onPointerCancel={clearHold}
+            onPointerLeave={clearHold}
+            onKeyDown={handleKeyDown}
+            onContextMenu={(e) => e.preventDefault()}
+            style={{
+              backgroundColor: player.color,
+              color: player.textColor,
+              ['--lip' as string]: player.lipColor,
+            }}
+            className="privacy-handoff-hold mb-tactile w-full max-w-xs min-h-[68px] landscape:min-h-[58px] px-5 py-2.5 rounded-2xl font-extrabold flex items-center justify-center gap-3 mt-1"
+          >
+            <svg
+              width="36"
+              height="36"
+              viewBox="0 0 40 40"
+              className="-rotate-90 shrink-0"
+              aria-hidden="true"
+            >
+              <circle
+                cx="20"
+                cy="20"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="currentColor"
+                strokeOpacity="0.28"
+                strokeWidth="4"
+              />
+              <circle
+                cx="20"
+                cy="20"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray={RING_CIRCUMFERENCE}
+                strokeDashoffset={dashOffset}
+              />
+            </svg>
+            <div className="flex flex-col items-start text-left leading-tight">
+              <span className="inline-flex items-center gap-1.5 text-base font-black">
+                <Hand className="w-4 h-4 shrink-0" />
+                {buttonLabel ?? 'Tahan untuk Buka'}
+              </span>
+              <span className="text-[11px] font-bold opacity-85">
+                Tahan / ketuk 2×
+              </span>
+            </div>
+          </button>
+        </div>
       </div>
     </div>
   );

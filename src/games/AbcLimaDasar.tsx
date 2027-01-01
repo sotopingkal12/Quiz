@@ -1,11 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { Check, HelpCircle, Play, SkipForward, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, HelpCircle, SkipForward, Sparkles } from 'lucide-react';
 import type { MiniGameProps, PlayerIndex, PromptCard } from '../types/game';
 import { useSession } from '../state/sessionStore';
 import { getFilteredWords } from '../data/packs';
 import {
   getLetterPool,
   getNextSmartHintIndex,
+  hasIndonesianVowel,
+  isSingleIndonesianWord,
   normalizeIdAffix,
   scrambleWord,
   shuffleArray,
@@ -14,6 +16,8 @@ import { soundEngine } from '../audio/soundEngine';
 import { PlayerBadge } from '../components/PlayerBadge';
 import { ClueMicBar } from '../components/ClueMicBar';
 import { TactileButton } from '../components/TactileButton';
+import { useRuleDeck } from '../components/RuleFlashcards';
+import { GameSetupShell } from '../components/GameSetupShell';
 
 type SubMode = 'ABC' | 'SCRAMBLE' | 'ABCD';
 type Phase = 'SETUP' | 'PLAYING';
@@ -36,6 +40,7 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
   difficultyFilter,
   selectedPackIds,
   ageAssistEnabled,
+  isPaused,
   onRoundComplete,
 }) => {
   const { state } = useSession();
@@ -43,6 +48,7 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
 
   const [subMode, setSubMode] = useState<SubMode>('ABC');
   const [phase, setPhase] = useState<Phase>('SETUP');
+  const ruleDeck = useRuleDeck('abc_lima_dasar');
 
   // Shared scores
   const [rawScores, setRawScores] = useState<[number, number, number]>([0, 0, 0]);
@@ -53,7 +59,10 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
   const [abcRound, setAbcRound] = useState<number>(0);
   const [turnIndex, setTurnIndex] = useState<number>(0);
   const [currentLetter, setCurrentLetter] = useState<string>('A');
+  const [abcCategories, setAbcCategories] = useState<string[]>([...ABC_CATEGORIES]);
   const [currentCategory, setCurrentCategory] = useState<string>(ABC_CATEGORIES[0]);
+  const [abcTimeLeft, setAbcTimeLeft] = useState<number>(15);
+  const quizTimeoutRef = useRef<number | null>(null);
   const [lockedWords, setLockedWords] = useState<string[]>([]);
   const [lockedOwners, setLockedOwners] = useState<PlayerIndex[]>([]);
   const [abcNotice, setAbcNotice] = useState<string | null>(null);
@@ -106,6 +115,7 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
 
     if (subMode === 'ABC') {
       const cats = shuffleArray(ABC_CATEGORIES);
+      setAbcCategories(cats);
       setAbcRound(0);
       setTurnIndex(0);
       setCurrentLetter(pickLetterForRound(0));
@@ -113,6 +123,8 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
       setLockedWords([]);
       setLockedOwners([]);
       setAbcNotice(null);
+      const firstP = players[turnOffset];
+      setAbcTimeLeft(ageAssistEnabled && firstP.ageTier === 'SD' ? 18 : 12);
     } else {
       const cards = getFilteredWords(selectedPackIds, difficultyFilter, customPacks, false);
       const selected = cards.slice(0, QUIZ_ROUNDS);
@@ -126,8 +138,14 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
   // --- Sub-mode A handlers ---
   const handleAbcWordSubmit = (word: string) => {
     const cleaned = word.trim();
+    const lettersOnly = cleaned.replace(/[^a-zA-Z]/g, '');
+    if (!isSingleIndonesianWord(cleaned) || lettersOnly.length < 3 || !hasIndonesianVowel(lettersOnly)) {
+      soundEngine.play('wrong');
+      return { accepted: false, message: '1 kata (≥3 huruf)' };
+    }
     if (!cleaned.toUpperCase().startsWith(currentLetter)) {
-      return { accepted: false, message: `Harus berawalan huruf ${currentLetter}!` };
+      soundEngine.play('wrong');
+      return { accepted: false, message: `Awal: ${currentLetter}` };
     }
     const norm = normalizeIdAffix(cleaned);
     if (lockedWords.some((w) => normalizeIdAffix(w) === norm)) {
@@ -151,8 +169,11 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
       ...prev,
       { label: `${players[owner].name} (${currentLetter}): ${cleaned}`, status: 'correct' },
     ]);
-    setAbcNotice(`Sah! +1 untuk ${players[owner].name}`);
-    setTurnIndex((t) => t + 1);
+    setAbcNotice('+1 Sah');
+    const nextIdx = turnIndex + 1;
+    const nextP = players[((turnOffset + nextIdx) % 3) as PlayerIndex];
+    setAbcTimeLeft(ageAssistEnabled && nextP.ageTier === 'SD' ? 18 : 12);
+    setTurnIndex(nextIdx);
     return { accepted: true };
   };
 
@@ -192,7 +213,10 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
     const nextRound = abcRound + 1;
     setAbcRound(nextRound);
     setCurrentLetter(pickLetterForRound(nextRound));
-    setCurrentCategory(ABC_CATEGORIES[(nextRound + Math.floor(Math.random() * ABC_CATEGORIES.length)) % ABC_CATEGORIES.length]);
+    setCurrentCategory(abcCategories[nextRound % abcCategories.length] ?? ABC_CATEGORIES[0]);
+    const nextStarter = ((turnOffset + nextRound) % 3) as PlayerIndex;
+    setTurnIndex(nextRound);
+    setAbcTimeLeft(ageAssistEnabled && players[nextStarter].ageTier === 'SD' ? 18 : 12);
     setLockedWords([]);
     setLockedOwners([]);
     setAbcNotice(null);
@@ -206,11 +230,43 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
 
   const builtWord = typedOrder.map((tileId) => tilePool[tileId]?.ch ?? '').join('');
 
+  useEffect(() => {
+    return () => {
+      if (quizTimeoutRef.current !== null) {
+        window.clearTimeout(quizTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  // Per-turn timer for ABC mode (prevents stalling)
+  useEffect(() => {
+    if (phase !== 'PLAYING' || subMode !== 'ABC' || isPaused) return;
+    if (abcTimeLeft <= 0) {
+      soundEngine.play('skip');
+      const nextIdx = turnIndex + 1;
+      const nextP = players[((turnOffset + nextIdx) % 3) as PlayerIndex];
+      setAbcNotice('Waktu habis');
+      setTurnIndex(nextIdx);
+      setAbcTimeLeft(ageAssistEnabled && nextP.ageTier === 'SD' ? 18 : 12);
+      return;
+    }
+    if (abcTimeLeft <= 3) {
+      soundEngine.play('tick', { haptic: false });
+    }
+    const id = window.setTimeout(() => {
+      setAbcTimeLeft((t) => Math.max(0, t - 1));
+    }, 1000);
+    return () => window.clearTimeout(id);
+  }, [phase, subMode, isPaused, abcTimeLeft, turnIndex, turnOffset, players, ageAssistEnabled]);
+
   const advanceQuiz = (pointsDelta: number, status: 'correct' | 'skip', note: string) => {
+    if (!currentCard) return;
     const nextScores: [number, number, number] = [...rawScores];
     nextScores[activePlayerIdx] += pointsDelta;
     const nextActions: [number, number, number] = [...validActions];
-    nextActions[activePlayerIdx] += 1;
+    if (status === 'correct') {
+      nextActions[activePlayerIdx] += 1;
+    }
     const nextHighlights = [
       ...highlights,
       { label: `${activePlayer.name}: ${currentCard.display} · ${note}`, status },
@@ -220,7 +276,10 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
     setValidActions(nextActions);
     setHighlights(nextHighlights);
 
-    window.setTimeout(() => {
+    if (quizTimeoutRef.current !== null) {
+      window.clearTimeout(quizTimeoutRef.current);
+    }
+    quizTimeoutRef.current = window.setTimeout(() => {
       if (quizStep + 1 >= quizDeck.length) {
         onRoundComplete({
           gameId: 'abc_lima_dasar',
@@ -259,7 +318,7 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
         advanceQuiz(pts, 'correct', `Benar (+${pts})`);
       } else {
         soundEngine.play('skip');
-        setQuizFeedback('Belum tepat, coba susun ulang!');
+        setQuizFeedback('Belum tepat');
         window.setTimeout(() => {
           setQuizFeedback(null);
           setTilePool((prev) => prev.map((t) => ({ ...t, used: false })));
@@ -302,48 +361,42 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
 
   if (phase === 'SETUP') {
     return (
-      <div className="flex-1 flex flex-col justify-center gap-5">
-        <div className="mb-surface p-6 text-center flex flex-col items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-[#E69F00] text-[#1A2238] flex items-center justify-center shadow-[0_4px_0_#B57D00]">
-            <Sparkles className="w-9 h-9" />
-          </div>
-          <h1 className="mb-card-title text-[#1A2238]">ABC 5 Dasar &amp; Acak Huruf</h1>
-          <p className="mb-body text-[#4A5568] max-w-md">
-            Pilih mode favorit: sebut kata sesuai huruf, susun ubin huruf acak, atau kuis cepat A/B/C/D!
-          </p>
-
-          <div className="grid grid-cols-3 gap-2 w-full max-w-sm">
-            {(
-              [
-                { id: 'ABC', label: 'ABC 5 Dasar' },
-                { id: 'SCRAMBLE', label: 'Acak Huruf' },
-                { id: 'ABCD', label: 'Kuis ABCD' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => {
-                  soundEngine.play('tap');
-                  setSubMode(opt.id);
-                }}
-                className={`min-h-[48px] px-2 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition-colors ${
-                  subMode === opt.id
-                    ? 'bg-[#1A2238] border-[#1A2238] text-white'
-                    : 'bg-[#FFFBF2] border-[#E2E8F0] text-[#4A5568]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          <TactileButton variant="primary" onClick={handleStart} className="w-full max-w-sm">
-            <Play className="w-5 h-5" />
-            Mulai Bermain
-          </TactileButton>
+      <GameSetupShell
+        gameId="abc_lima_dasar"
+        title="ABC 5 Dasar"
+        icon={<Sparkles className="w-7 h-7" />}
+        iconBg="#E69F00"
+        iconColor="#1A2238"
+        iconLip="#B57D00"
+        onStart={handleStart}
+        ruleDeck={ruleDeck}
+      >
+        <div className="grid grid-cols-3 gap-2 w-full">
+          {(
+            [
+              { id: 'ABC', label: 'ABC 5 Dasar' },
+              { id: 'SCRAMBLE', label: 'Acak Huruf' },
+              { id: 'ABCD', label: 'Kuis ABCD' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => {
+                soundEngine.play('tap');
+                setSubMode(opt.id);
+              }}
+              className={`min-h-[48px] px-2 rounded-xl text-xs font-extrabold border-2 transition-colors ${
+                subMode === opt.id
+                  ? 'bg-[#1A2238] border-[#1A2238] text-white'
+                  : 'bg-[#FFFBF2] border-[#E2E8F0] text-[#4A5568]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
-      </div>
+      </GameSetupShell>
     );
   }
 
@@ -363,12 +416,10 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
 
         <div className="mb-surface p-5 text-center flex flex-col items-center gap-2">
           <span className="text-xs font-extrabold uppercase tracking-wider text-[#4A5568]">
-            Huruf {abcRound + 1} / {ABC_ROUNDS} · {currentCategory}
+            Huruf {abcRound + 1} / {ABC_ROUNDS} · ⏱ {abcTimeLeft} dtk · {currentCategory}
           </span>
           <div className="mb-countdown text-[#0072B2]">{currentLetter}</div>
-          <p className="text-sm font-extrabold text-[#1A2238]">
-            Giliran: {activePlayer.symbol} {activePlayer.name}
-          </p>
+
           {abcNotice && (
             <p className="text-xs font-bold text-[#007354]">{abcNotice}</p>
           )}
@@ -376,7 +427,7 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
 
         <ClueMicBar
           lockedWords={lockedWords}
-          placeholder={`Kata berawalan huruf ${currentLetter}...`}
+          placeholder={`Awal ${currentLetter}...`}
           onWordSubmit={handleAbcWordSubmit}
           onUndoLast={handleAbcUndoLast}
         />
@@ -492,8 +543,8 @@ export const AbcLimaDasar: React.FC<MiniGameProps> = ({
               >
                 <HelpCircle className="w-4 h-4" />
                 {activePlayer.ageTier === 'SD' && ageAssistEnabled && !freeHintUsed
-                  ? 'Petunjuk Gratis (SD)'
-                  : 'Petunjuk Huruf'}
+                  ? 'Bantuan SD'
+                  : 'Bantuan'}
               </button>
               <button
                 type="button"

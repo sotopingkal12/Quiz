@@ -40,6 +40,7 @@
     background-size: 22px 22px;
     color: var(--mb-ink);
     font-family: ui-rounded, 'Hiragino Maru Gothic ProN', 'Quicksand', 'Nunito', 'Plus Jakarta Sans', 'Arial Rounded MT Bold', Calibri, system-ui, -apple-system, sans-serif;
+    overflow-x: clip;
     overscroll-behavior-x: none;
     overscroll-behavior-y: contain;
     -webkit-tap-highlight-color: transparent;
@@ -82,17 +83,28 @@
 }
 
 .mb-safe-sheet {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
 
+.mb-safe-overlay {
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+/* Fluid typography constrained by both vw and dvh so landscape 844x390 never blows up */
 .mb-body {
-  font-size: clamp(0.95rem, 3.8vw, 1.1rem);
+  font-size: clamp(0.9rem, min(3.6vw, 4.2dvh), 1.08rem);
   font-weight: 600;
-  line-height: 1.48;
+  line-height: 1.46;
 }
 
 .mb-card-title {
-  font-size: clamp(1.55rem, 6.2vw, 2.15rem);
+  font-size: clamp(1.35rem, min(5.8vw, 7dvh), 2.1rem);
   font-weight: 900;
   line-height: 1.12;
   letter-spacing: -0.025em;
@@ -100,7 +112,7 @@
 }
 
 .mb-hero-title {
-  font-size: clamp(1.75rem, 7vw, 2.35rem);
+  font-size: clamp(1.5rem, min(6.6vw, 8dvh), 2.3rem);
   font-weight: 900;
   line-height: 1.06;
   letter-spacing: -0.03em;
@@ -108,15 +120,15 @@
 }
 
 .mb-prompt-huge {
-  font-size: clamp(2.5rem, 12vw, 4.75rem);
+  font-size: clamp(1.85rem, min(10.5vw, 15.5dvh), 4.5rem);
   font-weight: 900;
-  line-height: 1.05;
+  line-height: 1.06;
   letter-spacing: -0.025em;
   text-wrap: balance;
 }
 
 .mb-countdown {
-  font-size: clamp(4.5rem, 24vw, 8.5rem);
+  font-size: clamp(3.25rem, min(20vw, 30dvh), 8rem);
   font-weight: 900;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -188,6 +200,20 @@
 .mb-header-btn:active {
   transform: translateY(2px);
   box-shadow: 0 1px 0 var(--mb-lip);
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .mb-safe-header {
+    padding-top: max(0.25rem, env(safe-area-inset-top));
+    padding-bottom: 0.25rem;
+  }
+  .mb-header-btn {
+    min-width: 42px;
+    min-height: 42px;
+  }
+  .mb-safe-main {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
 }
 
 @keyframes mb-pop-in {
@@ -266,14 +292,16 @@
 @media (prefers-reduced-motion: reduce) {
   .mb-tactile,
   .mb-game-card,
-  .mb-header-btn {
-    transition: none;
+  .mb-header-btn,
+  button {
+    transition: none !important;
   }
   .mb-pop-in,
   .mb-float-slow,
   .mb-cal-ring,
   .mb-card-feedback,
-  .mb-urgent-pulse {
-    animation: none;
+  .mb-urgent-pulse,
+  .animate-pulse {
+    animation: none !important;
   }
 }

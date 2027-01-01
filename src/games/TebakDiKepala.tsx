@@ -1,12 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
   Check,
-  Compass,
   Maximize2,
   Minimize2,
-  Play,
   RotateCcw,
   SkipForward,
   Smartphone,
@@ -27,16 +23,19 @@ import {
   exitFullscreenAndUnlock,
   isFullscreenActive,
   isFullscreenSupported,
+  subscribeFullscreenChange,
 } from '../utils/fullscreen';
 import {
   applyTebakAnswer,
+  createInitialTebakTurnState,
   undoLastTebakAnswer,
   type TebakTurnState,
 } from '../utils/tebakLogic';
 import { PlayerBadge } from '../components/PlayerBadge';
 import { PrivacyHandoff } from '../components/PrivacyHandoff';
-import { SensorTester } from '../components/SensorTester';
+import { GameSetupShell } from '../components/GameSetupShell';
 import { TactileButton } from '../components/TactileButton';
+import { useRuleDeck } from '../components/RuleFlashcards';
 
 type Phase = 'SETUP' | 'HANDOFF' | 'CALIBRATE' | 'COUNTDOWN' | 'PLAYING' | 'TURN_DONE';
 type TimerOption = 60 | 90 | 120 | 0; // 0 = Tanpa Timer
@@ -48,15 +47,7 @@ const TIMER_OPTIONS: readonly { value: TimerOption; label: string }[] = [
   { value: 0, label: 'Bebas' },
 ];
 
-const INITIAL_TURN_STATE: TebakTurnState = {
-  cardIndex: 0,
-  turnCorrect: 0,
-  turnSkip: 0,
-  rawScores: [0, 0, 0],
-  validActions: [0, 0, 0],
-  highlights: [],
-  lastEntry: null,
-};
+const INITIAL_TURN_STATE: TebakTurnState = createInitialTebakTurnState(false);
 
 export const TebakDiKepala: React.FC<MiniGameProps> = ({
   players,
@@ -67,11 +58,12 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
   isPaused,
   onRoundComplete,
 }) => {
-  const { state, dispatch } = useSession();
+  const { state } = useSession();
   const invertTilt = state.settings.invertTilt;
   const customPacks = state.customPacks;
 
   const [phase, setPhase] = useState<Phase>('SETUP');
+  const ruleDeck = useRuleDeck('tebak_di_kepala');
   const [timerSetting, setTimerSetting] = useState<TimerOption>(60);
   const [turnStep, setTurnStep] = useState<number>(0); // 0, 1, 2
   const [deck, setDeck] = useState<PromptCard[]>([]);
@@ -80,10 +72,10 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
   const [timeLeft, setTimeLeft] = useState<number>(60);
   const [baselineZ, setBaselineZ] = useState<number>(0);
   const [baselineBeta, setBaselineBeta] = useState<number>(0);
-  const [sensorSource, setSensorSource] = useState<SensorSource>('none');
-  const [sensorActive, setSensorActive] = useState<boolean>(false);
+  const [, setSensorSource] = useState<SensorSource>('none');
+  const [, setSensorActive] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<'BENAR' | 'LEWAT' | null>(null);
-  const [permissionNotice, setPermissionNotice] = useState<string | null>(null);
+  const [, setPermissionNotice] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() => isFullscreenActive());
   const [fsHint, setFsHint] = useState<string | null>(null);
 
@@ -93,18 +85,20 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
   const tiltGlowLeftRef = useRef<HTMLDivElement | null>(null);
   const tiltGlowRightRef = useRef<HTMLDivElement | null>(null);
   const sensorActiveRef = useRef<boolean>(false);
+  const feedbackActiveRef = useRef<boolean>(false);
+  const lastAnswerAtRef = useRef<number>(0);
+  const usedCardIdsRef = useRef<Set<string>>(new Set());
 
   const guesserIdx = ((turnOffset + turnStep) % 3) as PlayerIndex;
   const guesser = players[guesserIdx];
   const currentCard = deck[turnState.cardIndex % Math.max(1, deck.length)];
 
   useEffect(() => {
-    const onFsChange = () => {
-      setIsFullscreen(isFullscreenActive());
-    };
-    document.addEventListener('fullscreenchange', onFsChange);
+    const unsubFs = subscribeFullscreenChange((active) => {
+      setIsFullscreen(active);
+    });
     return () => {
-      document.removeEventListener('fullscreenchange', onFsChange);
+      unsubFs();
       if (feedbackTimerRef.current !== null) {
         window.clearTimeout(feedbackTimerRef.current);
       }
@@ -132,7 +126,9 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
   const buildTurnDeck = useCallback(
     (pIdx: PlayerIndex): PromptCard[] => {
       const preferSD = ageAssistEnabled && players[pIdx].ageTier === 'SD';
-      return getFilteredWords(selectedPackIds, difficultyFilter, customPacks, preferSD);
+      const all = getFilteredWords(selectedPackIds, difficultyFilter, customPacks, preferSD);
+      const fresh = all.filter((c) => !usedCardIdsRef.current.has(c.id));
+      return fresh.length >= 6 ? fresh : all;
     },
     [ageAssistEnabled, players, selectedPackIds, difficultyFilter, customPacks]
   );
@@ -148,7 +144,7 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
     const res = await enterFullscreenLandscape();
     setIsFullscreen(res.fullscreen);
     if (!res.orientationLocked) {
-      setFsHint('Putar HP ke posisi mendatar (lanskap) agar kata terlihat paling lebar di dahi.');
+      setFsHint('Putar lanskap');
     }
   };
 
@@ -158,17 +154,19 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
     const perm = await requestMotionPermission();
     if (perm === 'denied') {
       setPermissionNotice(
-        'Sensor belum aktif di perangkat ini — pakai tombol besar LEWAT / BENAR.'
+        'Mode sentuh'
       );
     } else if (perm === 'unsupported') {
       setPermissionNotice(
-        'Perangkat tanpa sensor gerak — pakai tombol besar LEWAT / BENAR.'
+        'Mode sentuh'
       );
     } else {
       setPermissionNotice(null);
     }
 
-    setTurnState(INITIAL_TURN_STATE);
+    usedCardIdsRef.current.clear();
+    const firstIsSD = ageAssistEnabled && players[turnOffset].ageTier === 'SD';
+    setTurnState(createInitialTebakTurnState(firstIsSD));
     setTurnStep(0);
     setDeck(buildTurnDeck(turnOffset));
     setSensorActive(false);
@@ -205,7 +203,7 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
       setPhase('PLAYING');
       return;
     }
-    soundEngine.play('tick');
+    soundEngine.play('tick', { haptic: false });
     const id = window.setTimeout(() => {
       setCountdown((c) => c - 1);
     }, 900);
@@ -217,12 +215,11 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
     if (phase !== 'PLAYING' || isPaused || timerSetting === 0) return;
     if (timeLeft <= 0) {
       soundEngine.play('roundOver');
-      exitFullscreenAndUnlock().catch(() => undefined);
       setPhase('TURN_DONE');
       return;
     }
     if (timeLeft <= 5) {
-      soundEngine.play('tick');
+      soundEngine.play('tick', { haptic: false });
     } else if (timeLeft === 10) {
       soundEngine.play('tick');
     }
@@ -235,23 +232,31 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
   const handleAnswer = useCallback(
     (dir: 'BENAR' | 'LEWAT') => {
       if (phase !== 'PLAYING' || isPaused || !currentCard) return;
+      const now = Date.now();
+      if (now - lastAnswerAtRef.current < 260) return;
+      lastAnswerAtRef.current = now;
       soundEngine.unlockAudio();
 
+      usedCardIdsRef.current.add(currentCard.id);
+      feedbackActiveRef.current = true;
       setFeedback(dir);
       applyTiltVisuals(dir === 'BENAR' ? 0.85 : -0.85);
       if (feedbackTimerRef.current !== null) {
         window.clearTimeout(feedbackTimerRef.current);
       }
       feedbackTimerRef.current = window.setTimeout(() => {
+        feedbackActiveRef.current = false;
         setFeedback(null);
-        applyTiltVisuals(0);
+        if (!sensorActiveRef.current) {
+          applyTiltVisuals(0);
+        }
       }, 280);
 
       soundEngine.play(dir === 'BENAR' ? 'correct' : 'skip');
       const label =
         dir === 'BENAR'
-          ? `${guesser.name}: ${currentCard.display}`
-          : `${guesser.name}: ${currentCard.display} (Lewat)`;
+          ? `${guesser.name}: ${currentCard.display}${turnState.streak + 1 >= 3 ? ' (+1)' : ''}`
+          : `${guesser.name}: ${currentCard.display} (${turnState.graceSkipsLeft > 0 ? 'Lewat Gratis' : 'Lewat -1'})`;
 
       setTurnState((prev) => applyTebakAnswer(prev, dir, guesserIdx, label));
     },
@@ -282,7 +287,9 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
           sensorActiveRef.current = true;
           setSensorActive(true);
         }
-        applyTiltVisuals(meta?.normalized ?? 0);
+        if (!feedbackActiveRef.current) {
+          applyTiltVisuals(meta?.normalized ?? 0);
+        }
       },
       onTrigger: (dir) => {
         handleAnswer(dir);
@@ -314,6 +321,7 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
   const handleFinishTurn = () => {
     soundEngine.play('tap');
     if (turnStep + 1 >= 3) {
+      exitFullscreenAndUnlock().catch(() => undefined);
       onRoundComplete({
         gameId: 'tebak_di_kepala',
         mode: 'COMPETITIVE',
@@ -328,6 +336,7 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
     }
     const nextStep = turnStep + 1;
     const nextGuesser = ((turnOffset + nextStep) % 3) as PlayerIndex;
+    const nextIsSD = ageAssistEnabled && players[nextGuesser].ageTier === 'SD';
     setTurnStep(nextStep);
     setDeck(buildTurnDeck(nextGuesser));
     setTurnState((prev) => ({
@@ -335,6 +344,10 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
       cardIndex: 0,
       turnCorrect: 0,
       turnSkip: 0,
+      streak: 0,
+      bestStreak: 0,
+      graceSkipsLeft: nextIsSD ? 2 : 1,
+      streakBonusCount: 0,
       lastEntry: null,
     }));
     setPhase('HANDOFF');
@@ -342,81 +355,36 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
 
   if (phase === 'SETUP') {
     return (
-      <div className="flex-1 flex flex-col justify-center gap-4 mb-pop-in">
-        <div className="mb-surface p-4 sm:p-5 flex flex-col gap-4">
-          {/* Header */}
-          <div className="flex flex-col items-center text-center gap-2">
-            <div className="w-14 h-14 rounded-2xl bg-[#0072B2] text-white flex items-center justify-center shadow-[inset_0_2px_0_rgba(255,255,255,0.25),0_4px_0_#005586]">
-              <Smartphone className="w-8 h-8" />
-            </div>
-            <h1 className="mb-card-title text-[#1A2238]">Tebak di Kepala</h1>
-            <p className="text-xs sm:text-sm font-semibold text-[#4A5568] max-w-sm">
-              Tempel HP di dahi. Teman memberi petunjuk, kamu tinggal angguk atau dongak!
-            </p>
-          </div>
-
-          {/* Crisp directional gesture legend */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-2xl bg-[#E69F00]/16 px-3 py-2.5 flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-[#E69F00] text-[#1A2238] flex items-center justify-center shrink-0 shadow-[0_2px_0_#B57D00]">
-                <ArrowUp className="w-5 h-5" />
-              </div>
-              <div className="min-w-0 leading-tight">
-                <div className="text-xs font-black text-[#1A2238]">Dongak</div>
-                <div className="text-[11px] font-bold text-[#8A5F00]">LEWAT</div>
-              </div>
-            </div>
-            <div className="rounded-2xl bg-[#009E73]/16 px-3 py-2.5 flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-[#009E73] text-[#1A2238] flex items-center justify-center shrink-0 shadow-[0_2px_0_#007354]">
-                <ArrowDown className="w-5 h-5" />
-              </div>
-              <div className="min-w-0 leading-tight">
-                <div className="text-xs font-black text-[#1A2238]">Angguk</div>
-                <div className="text-[11px] font-bold text-[#005E44]">BENAR (+1)</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Live Sensor Tester & Calibration */}
-          <SensorTester
-            compact
-            invertTilt={invertTilt}
-            onToggleInvert={() =>
-              dispatch({ type: 'UPDATE_SETTINGS', patch: { invertTilt: !invertTilt } })
-            }
-          />
-
-          {/* Timer selector (MD3 48px touch targets) */}
-          <div className="flex flex-col gap-2">
-            <span className="text-xs font-black text-[#1A2238]">Timer per Pemain</span>
-            <div className="grid grid-cols-4 gap-2">
-              {TIMER_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  aria-pressed={timerSetting === opt.value}
-                  onClick={() => {
-                    soundEngine.play('tap');
-                    setTimerSetting(opt.value);
-                  }}
-                  className={`min-h-[48px] rounded-xl font-extrabold text-xs whitespace-nowrap transition-colors ${
-                    timerSetting === opt.value
-                      ? 'bg-[#1A2238] text-white shadow-[0_3px_0_#0D1322]'
-                      : 'bg-[#F6EFE2] text-[#4A5568]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <TactileButton variant="primary" size="lg" onClick={handleStart} className="w-full">
-            <Play className="w-5 h-5" />
-            Mulai Tebak di Kepala
-          </TactileButton>
+      <GameSetupShell
+        gameId="tebak_di_kepala"
+        title="Tebak di Kepala"
+        icon={<Smartphone className="w-7 h-7" />}
+        iconBg="#0072B2"
+        iconLip="#005586"
+        onStart={handleStart}
+        ruleDeck={ruleDeck}
+      >
+        <div className="grid grid-cols-4 gap-2">
+          {TIMER_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              aria-pressed={timerSetting === opt.value}
+              onClick={() => {
+                soundEngine.play('tap');
+                setTimerSetting(opt.value);
+              }}
+              className={`min-h-[48px] rounded-xl font-extrabold text-xs whitespace-nowrap transition-colors ${
+                timerSetting === opt.value
+                  ? 'bg-[#1A2238] text-white shadow-[0_3px_0_#0D1322]'
+                  : 'bg-[#F6EFE2] text-[#4A5568]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
-      </div>
+      </GameSetupShell>
     );
   }
 
@@ -424,8 +392,8 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
     return (
       <PrivacyHandoff
         player={guesser}
-        subtitle={`Giliran ${turnStep + 1} / 3 · Tempel HP menghadap teman!`}
-        warningText="Saat layar mulai, pegang HP di dahi agar kamu tidak melihat katanya."
+        subtitle={`Giliran ${turnStep + 1}/3`}
+        warningText="Pegang di dahi."
         buttonLabel={`Siap, ${guesser.name}!`}
         onUnlock={() => setPhase('CALIBRATE')}
       />
@@ -456,12 +424,7 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
             </div>
           </div>
         </div>
-        <div className="flex flex-col gap-1">
-          <h2 className="mb-card-title text-[#1A2238]">Siap di Dahi...</h2>
-          <p className="mb-body text-[#4A5568] max-w-xs">
-            Tahan HP lurus sebentar agar posisi netral sensor tercatat akurat.
-          </p>
-        </div>
+        <h2 className="mb-card-title text-[#1A2238]">Kalibrasi...</h2>
       </div>
     );
   }
@@ -497,8 +460,14 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
               <div className="text-xs font-extrabold text-[#1A2238]">Lewat</div>
             </div>
           </div>
+          <div className="w-full max-w-xs rounded-2xl bg-[#FFFBF2] border-2 border-[#E5DCCB] px-3.5 py-2.5 flex items-center justify-between text-xs font-extrabold text-[#1A2238]">
+            <span>🔥 {turnState.bestStreak}</span>
+            <span className="text-[#007354] tabular-nums">
+              +{turnState.streakBonusCount}
+            </span>
+          </div>
           <TactileButton variant="primary" onClick={handleFinishTurn} className="w-full max-w-sm">
-            {turnStep + 1 >= 3 ? 'Lihat Rekap Ronde' : 'Lanjut Pemain Berikutnya'}
+            {turnStep + 1 >= 3 ? 'Rekap' : 'Lanjut'}
           </TactileButton>
         </div>
       </div>
@@ -506,12 +475,7 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
   }
 
   const isUrgent = timerSetting > 0 && timeLeft <= 10;
-  const sensorModeLabel = sensorActive
-    ? sensorSource === 'orientation'
-      ? 'Sensor Orientasi Aktif'
-      : 'Sensor Gerak Aktif'
-    : 'Mode Sentuh (Ketuk Tombol Besar)';
-
+  
   return (
     <div
       className={`flex-1 flex flex-col justify-between gap-3 rounded-3xl p-2.5 sm:p-3.5 transition-colors ${
@@ -524,7 +488,6 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
           : ''
       }`}
     >
-      {/* Hard Zone (Top): passive turn info + optional Fullscreen/Landscape toggle */}
       <div className="flex items-center justify-between gap-2">
         <PlayerBadge player={guesser} showScore={false} compact />
         <div className="flex items-center gap-1.5 shrink-0">
@@ -539,14 +502,13 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
                   : 'bg-[#1A2238] text-white'
               }`}
             >
-              {timeLeft} dtk
+              {timeLeft}d
             </span>
           ) : (
             <button
               type="button"
               onClick={() => {
                 soundEngine.play('roundOver');
-                exitFullscreenAndUnlock().catch(() => undefined);
                 setPhase('TURN_DONE');
               }}
               className="min-h-[44px] rounded-xl bg-[#1A2238] text-white px-3 text-xs font-extrabold whitespace-nowrap shadow-[0_3px_0_#0D1322]"
@@ -575,13 +537,25 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
         <p className="text-[11px] font-bold text-[#005586] text-center px-2">{fsHint}</p>
       )}
 
-      {/* Stretch Zone (Center): Giant forehead prompt card with real-time tilt transform */}
-      <div className="flex-1 flex flex-col justify-center gap-2.5 min-h-[210px]">
+      {/* Stretch Zone (Center): Responsive landscape split (LEWAT | Card | BENAR) or portrait stack */}
+      <div className="flex-1 flex flex-col landscape:grid landscape:grid-cols-[120px_1fr_120px] landscape:items-stretch justify-center gap-2.5 landscape:gap-3 min-h-[180px] landscape:min-h-0 overflow-hidden">
+        {/* Landscape Left Flank: LEWAT */}
+        <div className="hidden landscape:flex flex-col">
+          <TactileButton
+            variant="warn"
+            size="lg"
+            onClick={() => handleAnswer('LEWAT')}
+            className="w-full flex-1 flex-col gap-1.5 text-sm"
+          >
+            <SkipForward className="w-6 h-6" />
+            LEWAT
+          </TactileButton>
+        </div>
+
+        <div className={`flex-1 flex flex-col justify-center gap-2 min-w-0 ${feedback ? 'mb-card-feedback' : ''}`}>
         <div
           ref={cardTiltRef}
-          className={`relative overflow-hidden flex-1 mb-surface p-5 flex flex-col items-center justify-center text-center gap-2.5 transition-transform duration-75 will-change-transform ${
-            feedback ? 'mb-card-feedback' : ''
-          }`}
+          className="relative overflow-hidden flex-1 mb-surface p-5 landscape:p-3 flex flex-col items-center justify-center text-center gap-2 will-change-transform"
         >
           <div
             ref={tiltGlowLeftRef}
@@ -596,6 +570,11 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
             style={{ opacity: 0 }}
           />
 
+          {turnState.streak >= 2 && (
+            <span className="absolute top-3 right-3 rounded-lg bg-[#D55E00] text-white px-2 py-0.5 text-xs font-black tabular-nums">
+              🔥 ×{turnState.streak}
+            </span>
+          )}
           <span className="relative text-5xl leading-none" aria-hidden="true">
             {currentCard?.emoji ?? '✨'}
           </span>
@@ -603,50 +582,28 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
             {currentCard?.display ?? '-'}
           </div>
           <div className="relative text-xs font-bold text-[#64748B]">
-            {currentCard?.category} · {currentCard?.ageTier}
+            {currentCard?.category}
           </div>
         </div>
+        </div>
 
-        {/* Live slim tilt-meter gauge bar */}
-        <div className="flex flex-col gap-1">
-          <div className="relative h-7 rounded-xl bg-white border-2 border-[#E5DCCB] overflow-hidden">
-            <div className="absolute inset-y-0 left-0 w-[24%] bg-[#E69F00]/22" />
-            <div className="absolute inset-y-0 right-0 w-[24%] bg-[#009E73]/22" />
-            <div
-              aria-hidden="true"
-              className="absolute inset-y-1 left-1/2 w-[2px] -translate-x-1/2 bg-[#CBD5E1]"
-            />
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div
-                ref={gaugeMarkerRef}
-                className="w-full h-full relative transition-transform duration-75 will-change-transform"
-                style={{ transform: 'translate3d(0%, -50%, 0)', top: '50%' }}
-              >
-                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-[#0072B2] border-2 border-white shadow-sm" />
-              </div>
-            </div>
-            <div className="absolute inset-x-2 inset-y-0 flex items-center justify-between pointer-events-none text-[10px] font-black">
-              <span className="text-[#8A5F00]">← LEWAT</span>
-              <span className="text-[#005E44]">BENAR →</span>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold text-[#4A5568] text-center px-1">
-            {sensorActive && sensorSource === 'orientation' ? (
-              <Compass className="w-3.5 h-3.5 text-[#007354] shrink-0" />
-            ) : (
-              <Smartphone
-                className={`w-3.5 h-3.5 shrink-0 ${sensorActive ? 'text-[#007354]' : 'text-[#64748B]'}`}
-              />
-            )}
-            <span>{permissionNotice ?? sensorModeLabel}</span>
-          </div>
+        {/* Landscape Right Flank: BENAR */}
+        <div className="hidden landscape:flex flex-col">
+          <TactileButton
+            variant="correct"
+            size="lg"
+            onClick={() => handleAnswer('BENAR')}
+            className="w-full flex-1 flex-col gap-1.5 text-sm"
+          >
+            <Check className="w-6 h-6" />
+            BENAR
+          </TactileButton>
         </div>
       </div>
 
-      {/* Natural Thumb Zone (Bottom): huge symmetric buttons + 1-step Undo */}
+      {/* Natural Thumb Zone (Bottom): portrait big buttons + Undo */}
       <div className="flex flex-col gap-2">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 landscape:hidden">
           <TactileButton
             variant="warn"
             size="lg"
@@ -683,13 +640,12 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
               type="button"
               onClick={() => {
                 soundEngine.play('roundOver');
-                exitFullscreenAndUnlock().catch(() => undefined);
                 setPhase('TURN_DONE');
               }}
               className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs font-bold text-[#4A5568] whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Akhiri giliran
+              Selesai
             </button>
           )}
         </div>

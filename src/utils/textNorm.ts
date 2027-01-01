@@ -86,11 +86,12 @@ export function getNextSmartHintIndex(word: string, revealedIndices: readonly nu
 
 /**
  * Indonesian Affix Normalizer:
- * Lowercases, strips punctuation, removes at most 1 prefix (me, pe, ber, ter, di)
- * and 1 suffix (kan, an, i) ONLY if remaining root length >= 3.
+ * Lowercases, strips punctuation, handles common nasal prefixes (meng, meny, mem, men,
+ * peng, peny, pem, pen, ber, ter, me, pe, di, ke, se) and possessive/verbal suffixes
+ * (nya, ku, mu, kan, an, i) ONLY if remaining root length >= 3.
  */
 export function normalizeIdAffix(input: string): string {
-  let clean = input
+  const clean = input
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9\s-]/g, '')
@@ -98,17 +99,24 @@ export function normalizeIdAffix(input: string): string {
 
   if (!clean) return '';
 
-  // Single-word check for hyphenated reduplications (e.g., kupu-kupu -> kupukupu)
-  const compact = clean.replace(/-/g, '');
-  if (clean.includes(' ')) {
-    return clean.replace(/\s+/g, '');
-  }
+  // Normalize spaces/hyphens into a single token before affix stripping so "ber main" matches "bermain"
+  let root = clean.replace(/[\s-]+/g, '');
 
-  let root = compact;
-  const prefixes = ['ber', 'ter', 'me', 'pe', 'di'];
+  const prefixes = [
+    'meng', 'meny', 'mem', 'men', 'peng', 'peny', 'pem', 'pen',
+    'ber', 'ter', 'me', 'pe', 'di', 'ke', 'se',
+  ];
   for (const prefix of prefixes) {
     if (root.startsWith(prefix) && root.length - prefix.length >= 3) {
       root = root.slice(prefix.length);
+      break;
+    }
+  }
+
+  const possSuffixes = ['nya', 'ku', 'mu'];
+  for (const suffix of possSuffixes) {
+    if (root.endsWith(suffix) && root.length - suffix.length >= 3) {
+      root = root.slice(0, root.length - suffix.length);
       break;
     }
   }
@@ -124,11 +132,32 @@ export function normalizeIdAffix(input: string): string {
   return root;
 }
 
+/**
+ * Validates that input is a single Indonesian word (no spaces, letters only,
+ * at most 1 hyphen allowed ONLY for reduplications like "kupu-kupu" or "sayur-mayur").
+ */
 export function isSingleIndonesianWord(input: string): boolean {
   const trimmed = input.trim();
   if (!trimmed) return false;
   if (/\s/.test(trimmed)) return false;
-  return /^[a-zA-Z]+(?:-[a-zA-Z]+)*$/.test(trimmed);
+  if (/^[a-zA-Z]+$/.test(trimmed)) return true;
+
+  const hyphenMatch = /^([a-zA-Z]{2,})-([a-zA-Z]{2,})$/.exec(trimmed);
+  if (!hyphenMatch) return false;
+
+  const a = hyphenMatch[1].toLowerCase();
+  const b = hyphenMatch[2].toLowerCase();
+  // Exact reduplication (kupu-kupu, rumah-rumah) or sound-change reduplication (sayur-mayur, bolak-balik)
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) <= 2 && (a.slice(1) === b.slice(1) || a.slice(0, 3) === b.slice(0, 3))) {
+    return true;
+  }
+  return false;
+}
+
+/** Checks that a word contains at least one Indonesian vowel (prevents consonant-only gibberish). */
+export function hasIndonesianVowel(input: string): boolean {
+  return /[aiueoAIUEO]/.test(input);
 }
 
 interface SyllToken {
@@ -145,10 +174,6 @@ const FINAL_DIPHTHONGS = new Set(['ai', 'au', 'ei', 'oi']);
  * - Atomic digraphs (ng, ny, sy, kh) treated as a single C token
  * - Word-final diphthongs (ai, au, ei, oi) treated as a single V token
  *   while mid-word ai/au (e.g., "main") splits as hiatus (ma-in -> "in")
- * - Between last two vowel tokens (prevV, lastV):
- *   gap === 0 -> split at lastV (bu-ah -> "ah")
- *   gap === 1 -> split at lastV - 1 (ma-kan -> "kan", ku-cing -> "cing", se-pe-da -> "da")
- *   gap >= 2  -> split at prevV + 2 (pan-tai -> "tai", an-jing -> "jing", ul-tra -> "tra")
  */
 export function getLastSyllable(rawWord: string): string {
   const word = rawWord.toLowerCase().replace(/[^a-z]/g, '');

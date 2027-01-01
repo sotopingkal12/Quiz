@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Home, Pause, Settings, Smartphone, Sparkles, Vibrate, Volume2, VolumeX, X } from 'lucide-react';
 import type { AppSettings } from '../types/game';
 import { soundEngine } from '../audio/soundEngine';
-import { SensorTester } from './SensorTester';
 
 export interface LayoutProps {
   title: string;
@@ -14,6 +13,19 @@ export interface LayoutProps {
   onPause?: () => void;
   children: React.ReactNode;
 }
+
+const AppLogoMark: React.FC = () => (
+  <svg
+    viewBox="0 0 64 64"
+    className="w-10 h-10 rounded-xl shadow-[0_3px_0_#005586] shrink-0 select-none"
+    aria-hidden="true"
+  >
+    <rect width="64" height="64" rx="14" fill="#1A2238" />
+    <circle cx="21" cy="36" r="10" fill="#0072B2" />
+    <polygon points="32,14 43,34 21,34" fill="#E69F00" />
+    <polygon points="44,27 53,36 44,45 35,36" fill="#009E73" />
+  </svg>
+);
 
 interface SettingRowProps {
   icon: React.ReactNode;
@@ -68,40 +80,31 @@ export const Layout: React.FC<LayoutProps> = ({
   children,
 }) => {
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
-  const [vibrateFeedback, setVibrateFeedback] = useState<string | null>(null);
 
   const toggleSetting = (key: keyof AppSettings) => {
     soundEngine.unlockAudio();
     const next = !settings[key];
+    const nextSettings: AppSettings = { ...settings, [key]: next };
+    soundEngine.configure(nextSettings);
     onUpdateSettings({ [key]: next });
-    if (key === 'vibrationEnabled' && next) {
-      soundEngine.vibrate(35, true);
+    if (key === 'vibrationEnabled') {
+      if (next) {
+        soundEngine.vibrate(35, true);
+      }
+      if (nextSettings.soundEnabled) {
+        soundEngine.play('tap', { haptic: false });
+      }
+      return;
     }
     if (key !== 'soundEnabled' || next) {
       soundEngine.play('tap');
     }
   };
 
-  const handleTestVibration = () => {
-    soundEngine.unlockAudio();
-    if (!soundEngine.isVibrationSupported()) {
-      setVibrateFeedback(
-        'Browser/HP ini tidak mendukung getaran (iOS Safari/WebKit memblokir API getar web).'
-      );
-      return;
-    }
-    const ok = soundEngine.testVibration();
-    setVibrateFeedback(
-      ok
-        ? 'Getaran dikirim! Jika tidak terasa, cek mode hening / pengaturan haptik Android.'
-        : 'Getaran diblokir browser. Pastikan HP tidak sedang Mode Hening / DND.'
-    );
-  };
-
   return (
     <div className="min-h-dvh text-[#1A2238] flex flex-col">
       <header className="sticky top-0 z-30 bg-[#FFFBF2]/95 backdrop-blur-md border-b-2 border-[#E5DCCB] mb-safe-header">
-        <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
+        <div className="max-w-lg landscape:max-w-3xl mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             {showHome ? (
               <button
@@ -116,11 +119,7 @@ export const Layout: React.FC<LayoutProps> = ({
                 <Home className="w-5 h-5" />
               </button>
             ) : (
-              <img
-                src="./icon.svg"
-                alt="MainBertiga"
-                className="w-10 h-10 rounded-xl shadow-[0_3px_0_#005586] shrink-0 select-none"
-              />
+              <AppLogoMark />
             )}
             <span className="text-lg font-black tracking-tight truncate text-[#1A2238] whitespace-nowrap">
               {title}
@@ -159,7 +158,6 @@ export const Layout: React.FC<LayoutProps> = ({
               type="button"
               onClick={() => {
                 soundEngine.play('tap');
-                setVibrateFeedback(null);
                 setSettingsOpen(true);
               }}
               aria-label="Buka Pengaturan"
@@ -171,7 +169,7 @@ export const Layout: React.FC<LayoutProps> = ({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-lg mx-auto py-3.5 mb-safe-main flex flex-col">
+      <main className="flex-1 w-full max-w-lg landscape:max-w-3xl mx-auto py-3 landscape:py-2 mb-safe-main flex flex-col">
         {children}
       </main>
 
@@ -209,40 +207,23 @@ export const Layout: React.FC<LayoutProps> = ({
             <SettingRow
               icon={<Volume2 className="w-4 h-4" />}
               title="Efek Suara"
-              description="Bunyi tombol, hitung mundur, dan selebrasi."
+              description="Tombol & efek."
               checked={settings.soundEnabled}
               onToggle={() => toggleSetting('soundEnabled')}
             />
 
-            <div className="flex flex-col gap-2 rounded-2xl bg-[#F6EFE2] p-2">
-              <SettingRow
-                icon={<Vibrate className="w-4 h-4" />}
-                title="Getaran Lembut"
-                description="Tetap aktif walau suara dimatikan (Android)."
-                checked={settings.vibrationEnabled}
-                onToggle={() => toggleSetting('vibrationEnabled')}
-              />
-              <div className="px-1.5 pb-1 flex flex-col gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleTestVibration}
-                  className="w-full min-h-[46px] rounded-xl bg-white text-[#1A2238] text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_2px_0_#D6CBB6] active:translate-y-0.5 active:shadow-none transition-transform"
-                >
-                  <Vibrate className="w-4 h-4 text-[#0072B2]" />
-                  Tes Getar Sekarang
-                </button>
-                {vibrateFeedback && (
-                  <p className="text-[11px] font-bold text-[#4A5568] leading-snug text-center px-1">
-                    {vibrateFeedback}
-                  </p>
-                )}
-              </div>
-            </div>
+            <SettingRow
+              icon={<Vibrate className="w-4 h-4" />}
+              title="Getaran (Haptik)"
+              description="Haptik (Android)."
+              checked={settings.vibrationEnabled}
+              onToggle={() => toggleSetting('vibrationEnabled')}
+            />
 
             <SettingRow
               icon={<Sparkles className="w-4 h-4" />}
               title="Bantuan Usia (SD)"
-              description="Tambahan waktu & petunjuk ramah bagi pemain SD."
+              description="Waktu ekstra SD."
               checked={settings.ageAssistEnabled}
               onToggle={() => toggleSetting('ageAssistEnabled')}
             />
@@ -250,15 +231,9 @@ export const Layout: React.FC<LayoutProps> = ({
             <SettingRow
               icon={<Smartphone className="w-4 h-4" />}
               title="Balik Arah Sensor"
-              description="Tukar arah angguk/dongak jika terasa terbalik di HP."
+              description="Tukar atas/bawah."
               checked={settings.invertTilt}
               onToggle={() => toggleSetting('invertTilt')}
-            />
-
-            <SensorTester
-              compact
-              invertTilt={settings.invertTilt}
-              onToggleInvert={() => toggleSetting('invertTilt')}
             />
           </div>
         </div>

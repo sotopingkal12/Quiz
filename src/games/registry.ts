@@ -7,6 +7,7 @@ import { Bunglon } from './Bunglon';
 import { WavelengthCoop } from './WavelengthCoop';
 import { JustOneCoop } from './JustOneCoop';
 import { TebakGambarTipuan } from './TebakGambarTipuan';
+import { TawarRahasia } from './TawarRahasia';
 
 /** Central mini-game registry — append-only per phase (Fase 4: 8 games). */
 export const GAME_REGISTRY: MiniGameMeta[] = [
@@ -67,7 +68,7 @@ export const GAME_REGISTRY: MiniGameMeta[] = [
   {
     id: 'just_one_coop',
     title: 'Just One Co-op',
-    subtitle: 'Beri 2 petunjuk unik bersama, coret yang kembar sebelum menebak.',
+    subtitle: 'Petunjuk unik, kembar dicoret.',
     mode: 'COOP',
     tags: ['Kompak', 'Petunjuk', 'Suara'],
     iconName: 'message-square',
@@ -76,11 +77,20 @@ export const GAME_REGISTRY: MiniGameMeta[] = [
   {
     id: 'tebak_gambar_tipuan',
     title: 'Tebak Gambar Tipuan',
-    subtitle: 'Gambar judul konyol, buat tipuan, lalu tebak judul aslinya.',
+    subtitle: 'Gambar & tebak judul asli.',
     mode: 'COMPETITIVE',
     tags: ['Gambar', 'Tipuan', 'Kocak'],
     iconName: 'palette',
     component: TebakGambarTipuan,
+  },
+  {
+    id: 'tawar_rahasia',
+    title: 'Tawar Rahasia!',
+    subtitle: 'Tawar 1–7, kembar hangus.',
+    mode: 'COMPETITIVE',
+    tags: ['Strategi', 'Gertak', 'Angka 1–7'],
+    iconName: 'gavel',
+    component: TawarRahasia,
   },
 ];
 

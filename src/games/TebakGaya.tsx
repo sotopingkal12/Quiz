@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Eye, Play, SkipForward, Users } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Eye, SkipForward, Users } from 'lucide-react';
 import type { AgeTier, MiniGameProps, PlayerIndex } from '../types/game';
 import { useSession } from '../state/sessionStore';
 import { getFilteredWords } from '../data/packs';
@@ -8,6 +8,8 @@ import { soundEngine } from '../audio/soundEngine';
 import { PlayerBadge } from '../components/PlayerBadge';
 import { PrivacyHandoff } from '../components/PrivacyHandoff';
 import { TactileButton } from '../components/TactileButton';
+import { useRuleDeck } from '../components/RuleFlashcards';
+import { GameSetupShell } from '../components/GameSetupShell';
 
 type Phase = 'SETUP' | 'HANDOFF' | 'ACTOR_REVEAL' | 'ACTING';
 type TimerOption = 60 | 90 | 120 | 0;
@@ -24,7 +26,7 @@ const TIMER_OPTIONS: readonly { value: TimerOption; label: string }[] = [
   { value: 60, label: '60 dtk' },
   { value: 90, label: '90 dtk' },
   { value: 120, label: '120 dtk' },
-  { value: 0, label: 'Tanpa Timer' },
+  { value: 0, label: 'Bebas' },
 ];
 
 const TOTAL_SCENES = 6; // 2 actor turns per player
@@ -70,6 +72,7 @@ export const TebakGaya: React.FC<MiniGameProps> = ({
   const customPacks = state.customPacks;
 
   const [phase, setPhase] = useState<Phase>('SETUP');
+  const ruleDeck = useRuleDeck('tebak_gaya');
   const [timerSetting, setTimerSetting] = useState<TimerOption>(60);
   const [sceneIdx, setSceneIdx] = useState<number>(0);
   const [timeLeft, setTimeLeft] = useState<number>(60);
@@ -100,26 +103,35 @@ export const TebakGaya: React.FC<MiniGameProps> = ({
       ageTier: c.ageTier,
     }));
 
-    const combined: CharadeCard[] = [
-      ...PANTOMIME_CARDS,
-      ...wordCards,
-    ];
-    const unused = combined.filter((c) => !excludeIds.includes(c.id));
-    const pool = unused.length > 0 ? unused : combined;
+    const unusedPanto = PANTOMIME_CARDS.filter((c) => !excludeIds.includes(c.id));
+    const unusedWords = wordCards.filter((c) => !excludeIds.includes(c.id));
+    const usePanto = unusedPanto.length > 0 && (unusedWords.length === 0 || Math.random() < 0.5);
+    const chosenPool = usePanto
+      ? unusedPanto
+      : unusedWords.length > 0
+      ? unusedWords
+      : [...PANTOMIME_CARDS, ...wordCards];
     if (preferSD) {
-      const sdPool = pool.filter((c) => c.ageTier === 'SD');
+      const sdPool = chosenPool.filter((c) => c.ageTier === 'SD');
       if (sdPool.length > 0) return shuffleArray(sdPool)[0];
     }
-    return shuffleArray(pool)[0];
+    return shuffleArray(chosenPool)[0];
   };
 
-  // Timer countdown during ACTING phase
+  const advanceSceneRef = useRef<(guesserIdx: PlayerIndex | null, note?: string) => void>(() => undefined);
+
+  // Timer countdown during ACTING phase with final-10s urgency cues
   useEffect(() => {
     if (phase !== 'ACTING' || isPaused || timerSetting === 0) return;
     if (timeLeft <= 0) {
       soundEngine.play('roundOver');
-      advanceScene(null, 'Waktu habis');
+      advanceSceneRef.current(null, 'Waktu habis');
       return;
+    }
+    if (timeLeft === 10) {
+      soundEngine.play('tick');
+    } else if (timeLeft <= 5) {
+      soundEngine.play('tick', { haptic: false });
     }
     const id = window.setTimeout(() => {
       setTimeLeft((t) => Math.max(0, t - 1));
@@ -146,7 +158,9 @@ export const TebakGaya: React.FC<MiniGameProps> = ({
   const advanceScene = (guesserIdx: PlayerIndex | null, note?: string) => {
     const nextScores: [number, number, number] = [...rawScores];
     const nextActions: [number, number, number] = [...validActions];
-    nextActions[actorIdx] += 1;
+    if (guesserIdx !== null) {
+      nextActions[actorIdx] += 1;
+    }
 
     let label = `Adegan ${sceneIdx + 1}: ${currentCard.display}`;
     let status: 'correct' | 'skip' = 'skip';
@@ -192,63 +206,52 @@ export const TebakGaya: React.FC<MiniGameProps> = ({
     setPhase('HANDOFF');
   };
 
+  advanceSceneRef.current = advanceScene;
+
+  const handleFreeSwapSD = () => {
+    if (!ageAssistEnabled || actor.ageTier !== 'SD' || freeSkipUsed) return;
+    soundEngine.play('tap');
+    setFreeSkipUsed(true);
+    const replacement = pickCardForActor(actorIdx, usedIds);
+    setCurrentCard(replacement);
+    setUsedIds((prev) => [...prev, replacement.id]);
+  };
+
   const handleActorSkip = () => {
-    const canFreeSkip = ageAssistEnabled && actor.ageTier === 'SD' && !freeSkipUsed;
-    if (canFreeSkip) {
-      soundEngine.play('tap');
-      setFreeSkipUsed(true);
-      const replacement = pickCardForActor(actorIdx, usedIds);
-      setCurrentCard(replacement);
-      setUsedIds((prev) => [...prev, replacement.id]);
-      return;
-    }
     advanceScene(null, 'Lewat');
   };
 
   if (phase === 'SETUP') {
     return (
-      <div className="flex-1 flex flex-col justify-center gap-5">
-        <div className="mb-surface p-6 text-center flex flex-col items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-[#D55E00] text-white flex items-center justify-center shadow-[0_4px_0_#A34800]">
-            <Users className="w-9 h-9" />
-          </div>
-          <h1 className="mb-card-title text-[#1A2238]">Tebak Gaya</h1>
-          <p className="mb-body text-[#4A5568] max-w-md">
-            1 pemain menjadi Aktor dan memperagakan kata tanpa suara. 2 pemain lain berlomba menebak!
-          </p>
-          <p className="text-xs font-bold text-[#4A5568]">
-            Penebak benar +2 · Aktor +1 · 24 aksi pantomim kocak siap diperagakan!
-          </p>
-
-          <div className="flex flex-col items-center gap-2 w-full max-w-sm">
-            <span className="text-xs font-extrabold text-[#4A5568]">Durasi per Adegan</span>
-            <div className="grid grid-cols-2 gap-2 w-full">
-              {TIMER_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => {
-                    soundEngine.play('tap');
-                    setTimerSetting(opt.value);
-                  }}
-                  className={`min-h-[44px] rounded-xl font-extrabold text-sm border-2 transition-colors ${
-                    timerSetting === opt.value
-                      ? 'bg-[#1A2238] border-[#1A2238] text-white'
-                      : 'bg-[#FFFBF2] border-[#E2E8F0] text-[#4A5568]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <TactileButton variant="primary" onClick={handleStart} className="w-full max-w-sm mt-1">
-            <Play className="w-5 h-5" />
-            Mulai Tebak Gaya
-          </TactileButton>
+      <GameSetupShell
+        gameId="tebak_gaya"
+        title="Tebak Gaya"
+        icon={<Users className="w-7 h-7" />}
+        iconBg="#D55E00"
+        iconLip="#A34800"
+        onStart={handleStart}
+        ruleDeck={ruleDeck}
+      >
+        <div className="grid grid-cols-2 gap-2 w-full">
+          {TIMER_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => {
+                soundEngine.play('tap');
+                setTimerSetting(opt.value);
+              }}
+              className={`min-h-[48px] rounded-xl font-extrabold text-sm border-2 transition-colors ${
+                timerSetting === opt.value
+                  ? 'bg-[#1A2238] border-[#1A2238] text-white'
+                  : 'bg-[#FFFBF2] border-[#E2E8F0] text-[#4A5568]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
-      </div>
+      </GameSetupShell>
     );
   }
 
@@ -256,8 +259,8 @@ export const TebakGaya: React.FC<MiniGameProps> = ({
     return (
       <PrivacyHandoff
         player={actor}
-        subtitle={`Adegan ${sceneIdx + 1} / ${TOTAL_SCENES} · Kamu menjadi Aktor!`}
-        warningText="Pastikan 2 pemain lain tidak mengintip layar."
+        subtitle={`Aktor · ${sceneIdx + 1}/${TOTAL_SCENES}`}
+        warningText="Jangan intip!"
         onUnlock={() => setPhase('ACTOR_REVEAL')}
       />
     );
@@ -276,9 +279,7 @@ export const TebakGaya: React.FC<MiniGameProps> = ({
             {currentCard.emoji}
           </span>
           <div className="mb-prompt-huge text-[#1A2238]">{currentCard.display}</div>
-          <p className="text-sm font-bold text-[#4A5568]">
-            Ingat gerakannya, lalu sembunyikan layar sebelum mulai berakting!
-          </p>
+
 
           <div className="w-full max-w-sm flex flex-col gap-2.5">
             <TactileButton
@@ -290,11 +291,11 @@ export const TebakGaya: React.FC<MiniGameProps> = ({
               }}
               className="w-full"
             >
-              Sembunyikan &amp; Mulai Akting
+              Mulai Akting
             </TactileButton>
             {canFreeSkip && (
-              <TactileButton variant="neutral" onClick={handleActorSkip} className="w-full">
-                Ganti Kartu Gratis (SD)
+              <TactileButton variant="warn" onClick={handleFreeSwapSD} className="w-full">
+                Ganti (SD)
               </TactileButton>
             )}
           </div>
@@ -334,10 +335,7 @@ export const TebakGaya: React.FC<MiniGameProps> = ({
           </>
         ) : (
           <>
-            <h2 className="mb-card-title text-[#D55E00]">Jangan Bersuara!</h2>
-            <p className="mb-body text-[#4A5568]">
-              {actor.name} sedang memperagakan kata rahasia tanpa kata-kata.
-            </p>
+            <h2 className="mb-card-title text-[#D55E00]">Peragakan!</h2>
           </>
         )}
 
@@ -351,14 +349,14 @@ export const TebakGaya: React.FC<MiniGameProps> = ({
           className="privacy-handoff-hold min-h-[48px] px-4 rounded-xl border-2 border-[#E2E8F0] bg-[#FFFBF2] text-sm font-extrabold text-[#1A2238] inline-flex items-center gap-2"
         >
           <Eye className="w-4 h-4" />
-          {isPeeking ? 'Lepas untuk sembunyikan' : 'Tahan untuk mengintip'}
+          {isPeeking ? 'Lepas' : 'Tahan untuk Intip'}
         </button>
       </div>
 
       {/* 2 big guesser buttons + Skip */}
       <div className="flex flex-col gap-2.5 pb-1">
         <span className="text-xs font-extrabold uppercase tracking-wide text-center text-[#4A5568]">
-          Siapa yang berhasil menebak?
+          Siapa benar?
         </span>
         <div className="grid grid-cols-2 gap-3">
           {guessers.map((gIdx) => {
@@ -382,7 +380,7 @@ export const TebakGaya: React.FC<MiniGameProps> = ({
         </div>
         <TactileButton variant="neutral" onClick={handleActorSkip} className="w-full">
           <SkipForward className="w-5 h-5" />
-          Lewat Adegan (0 poin)
+          Lewat
         </TactileButton>
       </div>
     </div>

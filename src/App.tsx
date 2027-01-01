@@ -9,6 +9,8 @@ import { ConfirmModal } from './components/ConfirmModal';
 import { RoundSummary } from './components/RoundSummary';
 import { PodiumScreen } from './components/PodiumScreen';
 import { CustomDeckModal } from './components/CustomDeckModal';
+import { KartuTakdirModal } from './components/KartuTakdirModal';
+import { getTakdirDef } from './utils/kartuTakdir';
 import { soundEngine } from './audio/soundEngine';
 import { acquireWakeLockController } from './utils/sensors';
 
@@ -20,6 +22,7 @@ const AppShell: React.FC = () => {
     pauseGame,
     resumeGame,
     storageError,
+    clearStorageError,
     addCustomPack,
     updateCustomPack,
     deleteCustomPack,
@@ -85,37 +88,49 @@ const AppShell: React.FC = () => {
       {storageError && (
         <div
           role="alert"
-          className="mb-3 rounded-xl bg-[#D55E00] text-white px-4 py-2.5 text-xs font-extrabold text-center"
+          className="mb-3 rounded-xl bg-[#D55E00] text-white px-3.5 py-2.5 text-xs font-extrabold flex items-center justify-between gap-2"
         >
-          {storageError}
+          <span className="flex-1 text-left">{storageError}</span>
+          <button
+            type="button"
+            onClick={clearStorageError}
+            aria-label="Tutup peringatan penyimpanan"
+            className="shrink-0 px-2 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white font-black"
+          >
+            Tutup
+          </button>
         </div>
       )}
 
-      {state.screen === 'PLAYING' && state.medley?.active && (
-        <div className="mb-3 rounded-2xl border-2 border-[#E69F00] bg-[#E69F00]/15 px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-extrabold text-[#1A2238]">
-          <span className="shrink-0">
-            Medley {state.medley.currentIndex + 1}/{state.medley.queue.length}
-          </span>
-          <span className="truncate text-[#4A5568]">
-            {state.medley.queue
-              .map((id, idx) => {
-                const shortMap: Record<string, string> = {
-                  tebak_di_kepala: 'Kepala',
-                  abc_lima_dasar: 'ABC 5',
-                  sambung_kata: 'Sambung',
-                  tebak_gaya: 'Gaya',
-                  bunglon: 'Bunglon',
-                  wavelength_coop: 'Wavelength',
-                  just_one_coop: 'Just One',
-                  tebak_gambar_tipuan: 'Gambar',
-                };
-                const label = shortMap[id] ?? id;
-                return idx === state.medley?.currentIndex ? `[${label}]` : label;
-              })
-              .join(' → ')}
-          </span>
-        </div>
-      )}
+      {state.screen === 'PLAYING' && state.medley?.active && (() => {
+        const activeTakdir = getTakdirDef(state.medley.activeTakdirCard);
+        return (
+          <div className="mb-2.5 rounded-xl border border-[#E69F00]/60 bg-[#E69F00]/12 px-3 py-1.5 flex items-center justify-between gap-2 text-xs font-extrabold text-[#1A2238]">
+            <div className="flex items-center gap-2 shrink-0">
+              <span>Medley {state.medley.currentIndex + 1}/{state.medley.queue.length}</span>
+              <span className="inline-flex items-center gap-1" aria-hidden="true">
+                {state.medley.queue.map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={`w-2 h-2 rounded-full ${
+                      idx === state.medley?.currentIndex
+                        ? 'bg-[#D55E00]'
+                        : idx < (state.medley?.currentIndex ?? 0)
+                        ? 'bg-[#009E73]'
+                        : 'bg-[#CBD5E1]'
+                    }`}
+                  />
+                ))}
+              </span>
+            </div>
+            {activeTakdir && (
+              <span className="rounded-md bg-[#E69F00] text-[#1A2238] px-2 py-0.5 text-[11px] font-black truncate">
+                {activeTakdir.title}
+              </span>
+            )}
+          </div>
+        );
+      })()}
 
       {state.screen === 'HOME' && (
         <HomeLobby
@@ -200,6 +215,24 @@ const AppShell: React.FC = () => {
         onUpdatePack={updateCustomPack}
         onDeletePack={deleteCustomPack}
       />
+
+      {state.medley?.active &&
+        state.medley.pendingTakdirChoices &&
+        state.medley.pendingTakdirPicker !== null &&
+        state.medley.pendingTakdirPicker !== undefined && (
+          <KartuTakdirModal
+            open={true}
+            nextRoundNumber={state.medley.currentIndex + 2}
+            nextGameTitle={
+              getGameMeta(state.medley.queue[state.medley.currentIndex + 1] ?? null)?.title ??
+              'Permainan Berikutnya'
+            }
+            choices={state.medley.pendingTakdirChoices}
+            picker={state.medley.pendingTakdirPicker}
+            players={state.players}
+            onSelect={(cardId) => dispatch({ type: 'SELECT_TAKDIR_CARD', cardId })}
+          />
+        )}
 
       <PauseOverlay
         open={state.screen === 'PLAYING' && isPaused && !exitConfirmOpen}

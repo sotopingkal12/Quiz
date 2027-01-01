@@ -17,12 +17,13 @@ export interface TiltSample {
 
 export interface TiltSubscriptionOptions {
   baselineZ: number;
-  /** Optional baseline beta angle (deg) used when falling back to deviceorientation. */
+  /** Optional baseline angle (deg) used when falling back to deviceorientation. */
   baselineBeta?: number;
   invertTilt: boolean;
   onTrigger: (direction: TiltDirection, delta: number) => void;
   onSample?: (sample: number, meta?: TiltSample) => void;
   onSourceChange?: (source: SensorSource) => void;
+  onOrientationChange?: (angle: number) => void;
 }
 
 export interface CalibrationResult {
@@ -36,6 +37,7 @@ export const LOW_PASS_ALPHA = 0.25;
 export const TRIGGER_THRESHOLD = 4.2;
 export const HYSTERESIS_RESET = 1.8;
 export const COOLDOWN_MS = 700;
+export const DEADBAND_RATIO = 0.06;
 
 /** Orientation fallback maps degrees to the same delta scale as acceleration z. */
 export const ORIENTATION_TRIGGER_DEG = 26;
@@ -53,6 +55,24 @@ export function isIOSDevice(): boolean {
   );
 }
 
+/** Returns normalized screen orientation angle in {0, 90, 180, 270}. */
+export function getScreenOrientationAngle(): number {
+  if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.angle === 'number') {
+    const raw = screen.orientation.angle % 360;
+    return raw < 0 ? raw + 360 : raw;
+  }
+  if (typeof window !== 'undefined' && typeof (window as unknown as { orientation?: number }).orientation === 'number') {
+    const raw = ((window as unknown as { orientation: number }).orientation) % 360;
+    return raw < 0 ? raw + 360 : raw;
+  }
+  return 0;
+}
+
+export function isLandscapeAngle(angle: number): boolean {
+  const norm = ((angle % 360) + 360) % 360;
+  return norm === 90 || norm === 270;
+}
+
 export function getTiltPolarity(invertTilt: boolean): 1 | -1 {
   const defaultPolarity = isIOSDevice() ? -1 : 1;
   return (defaultPolarity * (invertTilt ? -1 : 1)) as 1 | -1;
@@ -64,10 +84,37 @@ export function computeTiltDelta(raw: number, baseline: number, polarity: 1 | -1
   return (raw - baseline) * polarity;
 }
 
-/** Pure helper: normalize delta to [-1, 1] relative to the trigger threshold. */
+/** Pure helper: normalize delta to [-1, 1] relative to the trigger threshold, with small deadband. */
 export function normalizeTiltRatio(delta: number, threshold = TRIGGER_THRESHOLD): number {
   if (!Number.isFinite(delta) || threshold <= 0) return 0;
-  return Math.max(-1, Math.min(1, delta / threshold));
+  const ratio = Math.max(-1, Math.min(1, delta / threshold));
+  if (Math.abs(ratio) < DEADBAND_RATIO) return 0;
+  return ratio;
+}
+
+/** Trimmed mean helper to reject single-frame calibration spikes. */
+function trimmedMean(samples: number[]): number {
+  if (samples.length === 0) return 0;
+  if (samples.length < 5) {
+    return samples.reduce((s, v) => s + v, 0) / samples.length;
+  }
+  const sorted = [...samples].sort((a, b) => a - b);
+  const trim = Math.floor(sorted.length * 0.15);
+  const sliced = sorted.slice(trim, sorted.length - trim);
+  return sliced.reduce((s, v) => s + v, 0) / sliced.length;
+}
+
+/** Extract the relevant forehead pitch axis from DeviceOrientationEvent based on screen angle. */
+function readOrientationAxis(event: DeviceOrientationEvent, angle: number): number | null {
+  if (isLandscapeAngle(angle)) {
+    const gamma = event.gamma;
+    if (typeof gamma !== 'number' || !Number.isFinite(gamma)) return null;
+    // Flip sign on landscape-secondary (270deg) so nodding down keeps consistent polarity
+    return angle === 270 ? -gamma : gamma;
+  }
+  const beta = event.beta;
+  if (typeof beta !== 'number' || !Number.isFinite(beta)) return null;
+  return angle === 180 ? -beta : beta;
 }
 
 export interface TiltGateState {
@@ -172,8 +219,8 @@ export async function requestMotionPermission(): Promise<'granted' | 'denied' | 
 }
 
 /**
- * Samples accelerationIncludingGravity.z (and deviceorientation beta fallback)
- * for 1 second ("Siap di Dahi") to compute neutral baseline.
+ * Samples accelerationIncludingGravity.z (and orientation pitch fallback)
+ * for 1 second ("Siap di Dahi") to compute outlier-filtered neutral baseline.
  */
 export function calibrateBaseline(durationMs = 1000): {
   promise: Promise<CalibrationResult>;
@@ -184,7 +231,7 @@ export function calibrateBaseline(durationMs = 1000): {
   let motionListener: ((event: DeviceMotionEvent) => void) | null = null;
   let orientListener: ((event: DeviceOrientationEvent) => void) | null = null;
   const zSamples: number[] = [];
-  const betaSamples: number[] = [];
+  const orientSamples: number[] = [];
 
   const cleanup = () => {
     if (timerId !== null) {
@@ -226,9 +273,9 @@ export function calibrateBaseline(durationMs = 1000): {
     if (isOrientationSupported()) {
       orientListener = (event: DeviceOrientationEvent) => {
         if (done) return;
-        const beta = event.beta;
-        if (typeof beta === 'number' && Number.isFinite(beta)) {
-          betaSamples.push(beta);
+        const axis = readOrientationAxis(event, getScreenOrientationAngle());
+        if (axis !== null) {
+          orientSamples.push(axis);
         }
       };
       window.addEventListener('deviceorientation', orientListener);
@@ -238,17 +285,17 @@ export function calibrateBaseline(durationMs = 1000): {
       if (done) return;
       done = true;
       cleanup();
-      const baselineZ =
-        zSamples.length > 0
-          ? zSamples.reduce((sum, val) => sum + val, 0) / zSamples.length
-          : 0;
-      const baselineBeta =
-        betaSamples.length > 0
-          ? betaSamples.reduce((sum, val) => sum + val, 0) / betaSamples.length
-          : 0;
-      const source: SensorSource =
-        zSamples.length > 0 ? 'motion' : betaSamples.length > 0 ? 'orientation' : 'none';
-      const sampleCount = zSamples.length > 0 ? zSamples.length : betaSamples.length;
+      const baselineZ = trimmedMean(zSamples);
+      const baselineBeta = trimmedMean(orientSamples);
+      const hasRealMotion = zSamples.length >= 2 && zSamples.some((v) => Math.abs(v) > 0.01);
+      const source: SensorSource = hasRealMotion
+        ? 'motion'
+        : orientSamples.length > 0
+          ? 'orientation'
+          : zSamples.length > 0
+            ? 'motion'
+            : 'none';
+      const sampleCount = source === 'motion' ? zSamples.length : orientSamples.length;
       resolve({ baselineZ, baselineBeta, source, sampleCount });
     }, durationMs);
 
@@ -279,9 +326,9 @@ export function calibrateBaselineZ(durationMs = 1000): {
 }
 
 /**
- * Subscribes to DeviceMotion (with automatic DeviceOrientation beta fallback if
- * accelerationIncludingGravity.z is unavailable) with low-pass filter, polarity
- * normalization, hysteresis, and cooldown. Always returns an idempotent unsubscribe().
+ * Subscribes to DeviceMotion (with orientation-aware DeviceOrientation fallback)
+ * with dt-normalized low-pass filter, deadband, rotation re-baselining, visibility guard,
+ * hysteresis, and cooldown. Always returns an idempotent unsubscribe().
  */
 export function subscribeTilt(options: TiltSubscriptionOptions): () => void {
   if (!isMotionSupported() && !isOrientationSupported()) {
@@ -290,16 +337,41 @@ export function subscribeTilt(options: TiltSubscriptionOptions): () => void {
   }
 
   const polarity = getTiltPolarity(options.invertTilt);
-  let filteredZ = options.baselineZ;
-  let filteredBeta = options.baselineBeta ?? 0;
-  let hasBetaBaseline = typeof options.baselineBeta === 'number' && options.baselineBeta !== 0;
+  let baselineZ = options.baselineZ;
+  let hasZBaseline = Number.isFinite(options.baselineZ);
+  let baselineOrient = typeof options.baselineBeta === 'number' && Number.isFinite(options.baselineBeta)
+    ? options.baselineBeta
+    : 0;
+  let hasOrientBaseline = typeof options.baselineBeta === 'number' && Number.isFinite(options.baselineBeta);
+  let filteredZ = baselineZ;
+  let filteredOrient = baselineOrient;
   let gate: TiltGateState = { armed: true, lastTriggerAt: 0 };
   let active = true;
   let activeSource: SensorSource = 'none';
+  let motionNonZeroCount = 0;
   let sawMotionSample = false;
+  let lastMotionTs = 0;
+  let lastOrientTs = 0;
+  let currentAngle = getScreenOrientationAngle();
+
+  const computeAlpha = (nowTs: number, prevTs: number): number => {
+    if (prevTs <= 0) return LOW_PASS_ALPHA;
+    const dt = Math.max(8, Math.min(100, nowTs - prevTs));
+    // Normalize relative to 60Hz (~16.67ms) where LOW_PASS_ALPHA = 0.25
+    const tau = 58;
+    return 1 - Math.exp(-dt / tau);
+  };
+
+  const resetOnContextShift = () => {
+    currentAngle = getScreenOrientationAngle();
+    hasZBaseline = false;
+    hasOrientBaseline = false;
+    gate = { armed: false, lastTriggerAt: Date.now() };
+    options.onOrientationChange?.(currentAngle);
+  };
 
   const emitDelta = (delta: number, source: Exclude<SensorSource, 'none'>) => {
-    if (!active) return;
+    if (!active || (typeof document !== 'undefined' && document.hidden)) return;
     if (activeSource !== source) {
       activeSource = source;
       options.onSourceChange?.(source);
@@ -323,30 +395,60 @@ export function subscribeTilt(options: TiltSubscriptionOptions): () => void {
   };
 
   const handleMotion = (event: DeviceMotionEvent) => {
-    if (!active) return;
+    if (!active || (typeof document !== 'undefined' && document.hidden)) return;
     const rawZ = event.accelerationIncludingGravity?.z;
     if (typeof rawZ !== 'number' || !Number.isFinite(rawZ)) return;
 
-    sawMotionSample = true;
-    filteredZ = LOW_PASS_ALPHA * rawZ + (1 - LOW_PASS_ALPHA) * filteredZ;
-    const delta = computeTiltDelta(filteredZ, options.baselineZ, polarity);
+    if (Math.abs(rawZ) > 0.01) {
+      motionNonZeroCount += 1;
+    }
+    if (motionNonZeroCount >= 2) {
+      sawMotionSample = true;
+    } else if (!sawMotionSample && activeSource === 'orientation') {
+      return;
+    }
+
+    const nowTs = performance.now();
+    if (!hasZBaseline) {
+      baselineZ = rawZ;
+      filteredZ = rawZ;
+      hasZBaseline = true;
+      lastMotionTs = nowTs;
+      return;
+    }
+
+    const alpha = computeAlpha(nowTs, lastMotionTs);
+    lastMotionTs = nowTs;
+    filteredZ = alpha * rawZ + (1 - alpha) * filteredZ;
+    const delta = computeTiltDelta(filteredZ, baselineZ, polarity);
     emitDelta(delta, 'motion');
   };
 
   const handleOrientation = (event: DeviceOrientationEvent) => {
-    if (!active || sawMotionSample) return;
-    const rawBeta = event.beta;
-    if (typeof rawBeta !== 'number' || !Number.isFinite(rawBeta)) return;
+    if (!active || sawMotionSample || (typeof document !== 'undefined' && document.hidden)) return;
+    const rawAxis = readOrientationAxis(event, currentAngle);
+    if (rawAxis === null) return;
 
-    if (!hasBetaBaseline) {
-      hasBetaBaseline = true;
-      filteredBeta = rawBeta;
-      options.baselineBeta = rawBeta;
+    const nowTs = performance.now();
+    if (!hasOrientBaseline) {
+      hasOrientBaseline = true;
+      baselineOrient = rawAxis;
+      filteredOrient = rawAxis;
+      lastOrientTs = nowTs;
+      return;
     }
 
-    filteredBeta = LOW_PASS_ALPHA * rawBeta + (1 - LOW_PASS_ALPHA) * filteredBeta;
-    const rawDeltaDeg = computeTiltDelta(filteredBeta, options.baselineBeta ?? 0, polarity);
+    const alpha = computeAlpha(nowTs, lastOrientTs);
+    lastOrientTs = nowTs;
+    filteredOrient = alpha * rawAxis + (1 - alpha) * filteredOrient;
+    const rawDeltaDeg = computeTiltDelta(filteredOrient, baselineOrient, polarity);
     emitDelta(rawDeltaDeg * ORIENTATION_SCALE, 'orientation');
+  };
+
+  const handleVisibility = () => {
+    if (typeof document !== 'undefined' && !document.hidden) {
+      resetOnContextShift();
+    }
   };
 
   if (isMotionSupported()) {
@@ -354,6 +456,15 @@ export function subscribeTilt(options: TiltSubscriptionOptions): () => void {
   }
   if (isOrientationSupported()) {
     window.addEventListener('deviceorientation', handleOrientation);
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibility);
+  }
+  const screenOri = typeof screen !== 'undefined' ? screen.orientation : undefined;
+  if (screenOri && typeof screenOri.addEventListener === 'function') {
+    screenOri.addEventListener('change', resetOnContextShift);
+  } else if (typeof window !== 'undefined') {
+    window.addEventListener('orientationchange', resetOnContextShift);
   }
 
   return () => {
@@ -364,6 +475,14 @@ export function subscribeTilt(options: TiltSubscriptionOptions): () => void {
     }
     if (isOrientationSupported()) {
       window.removeEventListener('deviceorientation', handleOrientation);
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    }
+    if (screenOri && typeof screenOri.removeEventListener === 'function') {
+      screenOri.removeEventListener('change', resetOnContextShift);
+    } else if (typeof window !== 'undefined') {
+      window.removeEventListener('orientationchange', resetOnContextShift);
     }
   };
 }

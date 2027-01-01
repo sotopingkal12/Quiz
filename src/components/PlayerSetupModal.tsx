@@ -47,11 +47,11 @@ export const PlayerSetupModal: React.FC<PlayerSetupModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="player-setup-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A2238]/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A2238]/60 p-4 mb-safe-overlay"
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md mb-surface p-5 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-md mb-surface p-5 landscape:p-4 flex flex-col gap-4 landscape:gap-3 max-h-[90dvh] overflow-y-auto"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -117,6 +117,7 @@ export const PlayerSetupModal: React.FC<PlayerSetupModalProps> = ({
                     <button
                       key={tier}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => {
                         soundEngine.play('tap');
                         setDraft((prev) =>

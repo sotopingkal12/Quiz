@@ -20,13 +20,13 @@ export const PauseOverlay: React.FC<PauseOverlayProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="pause-overlay-title"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#1A2238]/65 p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#1A2238]/65 p-4 mb-safe-overlay"
     >
-      <div className="w-full max-w-sm mb-surface p-6 text-center flex flex-col items-center gap-4">
-        <div className="w-16 h-16 rounded-2xl bg-[#E69F00] text-[#1A2238] flex items-center justify-center shadow-[0_4px_0_#B57D00]">
-          <Pause className="w-8 h-8" />
+      <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto mb-surface p-6 landscape:p-4 text-center flex flex-col items-center gap-4 landscape:gap-2.5">
+        <div className="w-16 h-16 landscape:w-12 landscape:h-12 rounded-2xl bg-[#E69F00] text-[#1A2238] flex items-center justify-center shadow-[0_4px_0_#B57D00] shrink-0">
+          <Pause className="w-8 h-8 landscape:w-6 landscape:h-6" />
         </div>
-        <h2 id="pause-overlay-title" className="text-2xl font-black text-[#1A2238]">
+        <h2 id="pause-overlay-title" className="text-2xl landscape:text-xl font-black text-[#1A2238]">
           Permainan Dijeda
         </h2>
         <p className="text-sm font-semibold text-[#4A5568]">

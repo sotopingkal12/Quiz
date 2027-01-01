@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Send, X } from 'lucide-react';
+import { Mic, Send, X } from 'lucide-react';
 import { createSpeechController, isSpeechAvailable, SpeechController } from '../utils/speechEngine';
 import { normalizeIdAffix } from '../utils/textNorm';
 import { soundEngine } from '../audio/soundEngine';
@@ -162,33 +162,25 @@ export const ClueMicBar: React.FC<ClueMicBarProps> = ({
       )}
 
       <form onSubmit={handleFormSubmit} className="flex items-stretch gap-2">
-        <button
-          type="button"
-          onClick={handleMicToggle}
-          disabled={disabled}
-          aria-label={listening ? 'Hentikan rekaman suara' : 'Tekan untuk bicara'}
-          aria-pressed={listening}
-          style={{
-            ['--lip' as string]: listening
-              ? '#A34800'
-              : micAvailable
-              ? '#007354'
-              : '#CBD5E1',
-          }}
-          className={`mb-tactile min-w-[56px] min-h-[56px] rounded-2xl flex items-center justify-center shrink-0 touch-manipulation ${
-            listening
-              ? 'bg-[#D55E00] text-white animate-pulse'
-              : micAvailable
-              ? 'bg-[#009E73] text-[#1A2238]'
-              : 'bg-[#E2E8F0] text-[#4A5568]'
-          }`}
-        >
-          {listening || micAvailable ? (
+        {micAvailable && (
+          <button
+            type="button"
+            onClick={handleMicToggle}
+            disabled={disabled}
+            aria-label={listening ? 'Hentikan rekaman suara' : 'Tekan untuk bicara'}
+            aria-pressed={listening}
+            style={{
+              ['--lip' as string]: listening ? '#A34800' : '#007354',
+            }}
+            className={`mb-tactile min-w-[56px] min-h-[56px] rounded-2xl flex items-center justify-center shrink-0 touch-manipulation ${
+              listening
+                ? 'bg-[#D55E00] text-white animate-pulse'
+                : 'bg-[#009E73] text-[#1A2238]'
+            }`}
+          >
             <Mic className="w-6 h-6" />
-          ) : (
-            <MicOff className="w-5 h-5" />
-          )}
-        </button>
+          </button>
+        )}
 
         <input
           type="text"
@@ -212,11 +204,7 @@ export const ClueMicBar: React.FC<ClueMicBarProps> = ({
         </button>
       </form>
 
-      {!micAvailable && (
-        <p className="text-xs font-bold text-[#4A5568] text-center">
-          Input suara tidak aktif saat offline/tidak didukung — ketik manual tetap lancar.
-        </p>
-      )}
+
 
       {lockedWords.length > 0 && (
         <div className="flex flex-wrap gap-2">

@@ -273,9 +273,9 @@ export const CustomDeckModal: React.FC<CustomDeckModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Kelola Deck Kata Sendiri"
-      className="fixed inset-0 z-50 bg-[#1A2238]/60 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#1A2238]/60 flex items-center justify-center p-4 mb-safe-overlay"
     >
-      <div className="mb-surface w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden">
+      <div className="mb-surface w-full max-w-md max-h-[88dvh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-5 py-4 border-b-2 border-[#E2E8F0] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -296,7 +296,7 @@ export const CustomDeckModal: React.FC<CustomDeckModalProps> = ({
               else onClose();
             }}
             aria-label="Tutup"
-            className="min-w-[40px] min-h-[40px] rounded-xl border-2 border-[#E2E8F0] bg-[#FFFBF2] text-[#1A2238] flex items-center justify-center shrink-0"
+            className="min-w-[44px] min-h-[44px] rounded-xl border-2 border-[#E2E8F0] bg-[#FFFBF2] text-[#1A2238] flex items-center justify-center shrink-0"
           >
             <X className="w-5 h-5" />
           </button>

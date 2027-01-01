@@ -7,8 +7,10 @@ import { soundEngine } from '../audio/soundEngine';
 import { PlayerBadge } from '../components/PlayerBadge';
 import { PrivacyHandoff } from '../components/PrivacyHandoff';
 import { TactileButton } from '../components/TactileButton';
+import { useRuleDeck } from '../components/RuleFlashcards';
+import { GameSetupShell } from '../components/GameSetupShell';
 
-type Phase = 'SETUP' | 'HANDOFF' | 'PSYCHIC' | 'GUESS' | 'REVEAL';
+type Phase = 'SETUP' | 'HANDOFF' | 'PSYCHIC' | 'HANDOFF_GUESS' | 'GUESS' | 'REVEAL';
 
 const TOTAL_ROUNDS = 6; // 2 Psychic turns each
 const MAX_SCORE = TOTAL_ROUNDS * 4;
@@ -48,14 +50,18 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
   turnOffset,
   difficultyFilter,
   ageAssistEnabled,
+  isPaused,
   onRoundComplete,
 }) => {
   const [phase, setPhase] = useState<Phase>('SETUP');
+  const ruleDeck = useRuleDeck('wavelength_coop');
   const [roundIdx, setRoundIdx] = useState<number>(0);
   const [cards, setCards] = useState<WavelengthCard[]>([]);
   const [targetAngle, setTargetAngle] = useState<number>(90);
   const [guessAngle, setGuessAngle] = useState<number>(90);
   const [clue, setClue] = useState<string>('');
+  const [clueError, setClueError] = useState<string | null>(null);
+  const [validActions, setValidActions] = useState<[number, number, number]>([0, 0, 0]);
   const [teamScore, setTeamScore] = useState<number>(0);
   const [lastEarned, setLastEarned] = useState<number>(0);
   const [highlights, setHighlights] = useState<{ label: string; status: 'correct' | 'skip' | 'info' }[]>([]);
@@ -73,7 +79,11 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
     return 9;
   }, [difficultyFilter, ageAssistEnabled, players]);
 
-  const rollTarget = () => 10 + Math.floor(Math.random() * 161); // [10, 170]
+  const rollTarget = () => {
+    const margin = Math.ceil(2.5 * wedgeWidth);
+    const span = Math.max(1, 180 - margin * 2 + 1);
+    return margin + Math.floor(Math.random() * span);
+  };
 
   const handleStart = () => {
     soundEngine.unlockAudio();
@@ -96,6 +106,8 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
     setTargetAngle(rollTarget());
     setGuessAngle(90);
     setClue('');
+    setClueError(null);
+    setValidActions([0, 0, 0]);
     setPhase('HANDOFF');
   };
 
@@ -109,20 +121,22 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
     const y = (clientY - rect.top) * scaleY;
     const dx = x - CX;
     const dy = CY - y;
+    // Ignore jitter near the center pivot or far below the semicircle
+    if (Math.hypot(dx, dy) < 18 || y > CY + 12) return;
     const rawRad = Math.atan2(Math.max(0, dy), dx);
     const angleDeg = 180 - (rawRad * 180) / Math.PI;
-    setGuessAngle(Math.max(0, Math.min(180, Math.round(angleDeg * 2) / 2)));
+    setGuessAngle(Math.max(0, Math.min(180, Math.round(angleDeg))));
   };
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (phase !== 'GUESS') return;
+    if (phase !== 'GUESS' || isPaused) return;
     draggingRef.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
     updateAngleFromPointer(e.clientX, e.clientY);
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!draggingRef.current || phase !== 'GUESS') return;
+    if (!draggingRef.current || phase !== 'GUESS' || isPaused) return;
     updateAngleFromPointer(e.clientX, e.clientY);
   };
 
@@ -136,11 +150,19 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
   };
 
   const handleLockGuess = () => {
+    if (isPaused) return;
     soundEngine.unlockAudio();
     const earned = scoreWavelength(targetAngle, guessAngle, wedgeWidth);
     if (earned >= 3) soundEngine.play('correct');
     else if (earned === 2) soundEngine.play('tap');
-    else soundEngine.play('skip');
+    else soundEngine.play('wrong');
+    setValidActions((prev) => {
+      const next = [...prev] as [number, number, number];
+      ([0, 1, 2] as PlayerIndex[]).forEach((i) => {
+        if (i !== psychicIdx) next[i] += 1;
+      });
+      return next;
+    });
 
     setLastEarned(earned);
     setTeamScore((s) => s + earned);
@@ -161,7 +183,7 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
         gameId: 'wavelength_coop',
         mode: 'COOP',
         rawScores: [teamScore, teamScore, teamScore],
-        validActions: [2, 2, 2],
+        validActions,
         coopScore: teamScore,
         coopMaxScore: MAX_SCORE,
         summary: `Tim berhasil meraih ${teamScore} dari ${MAX_SCORE} poin spektrum!`,
@@ -212,15 +234,30 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
         />
 
         {showTarget &&
-          wedges.map((w, idx) => (
-            <path
-              key={idx}
-              d={describeWedge(CX, CY, R - 2, w.start, w.end)}
-              fill={w.fill}
-              opacity="0.95"
-              className="transition-opacity duration-300"
-            />
-          ))}
+          wedges.map((w, idx) => {
+            const midAngle = (Math.max(0, w.start) + Math.min(180, w.end)) / 2;
+            const labelPos = polarToCartesian(CX, CY, R - 22, midAngle);
+            return (
+              <g key={idx}>
+                <path
+                  d={describeWedge(CX, CY, R - 2, w.start, w.end)}
+                  fill={w.fill}
+                  opacity="0.95"
+                  className="transition-opacity duration-300"
+                />
+                <text
+                  x={labelPos.x}
+                  y={labelPos.y + 4}
+                  textAnchor="middle"
+                  fill="#FFFFFF"
+                  fontSize="11"
+                  fontWeight="900"
+                >
+                  {w.label}
+                </text>
+              </g>
+            );
+          })}
 
         {showNeedle && (
           <g>
@@ -253,24 +290,15 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
 
   if (phase === 'SETUP') {
     return (
-      <div className="flex-1 flex flex-col justify-center gap-5">
-        <div className="mb-surface p-6 text-center flex flex-col items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-[#0072B2] text-white flex items-center justify-center shadow-[0_4px_0_#005586]">
-            <Compass className="w-9 h-9" />
-          </div>
-          <h1 className="mb-card-title text-[#1A2238]">Wavelength Co-op</h1>
-          <p className="mb-body text-[#4A5568] max-w-md">
-            Permainan kompak 1 tim! 1 Pemberi Petunjuk melihat zona rahasia, 2 teman memutar jarum bersama.
-          </p>
-          <p className="text-xs font-bold text-[#4A5568]">
-            {TOTAL_ROUNDS} ronde (skor maks {MAX_SCORE}) · Perak ≥ 60% · Emas ≥ 80% · Lebar zona {wedgeWidth}°
-          </p>
-          <TactileButton variant="primary" onClick={handleStart} className="w-full max-w-sm mt-1">
-            <Play className="w-5 h-5" />
-            Mulai Wavelength
-          </TactileButton>
-        </div>
-      </div>
+      <GameSetupShell
+        gameId="wavelength_coop"
+        title="Wavelength Co-op"
+        icon={<Compass className="w-7 h-7" />}
+        iconBg="#0072B2"
+        iconLip="#005586"
+        onStart={handleStart}
+        ruleDeck={ruleDeck}
+      />
     );
   }
 
@@ -278,8 +306,8 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
     return (
       <PrivacyHandoff
         player={psychic}
-        subtitle={`Ronde ${roundIdx + 1} / ${TOTAL_ROUNDS} · Kamu Pemberi Petunjuk!`}
-        warningText="Pastikan 2 teman lain tidak mengintip posisi target."
+        subtitle={`R${roundIdx + 1}/${TOTAL_ROUNDS} · Psikis`}
+        warningText="Jangan intip!"
         onUnlock={() => setPhase('PSYCHIC')}
       />
     );
@@ -298,22 +326,50 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
             type="text"
             value={clue}
             onChange={(e) => setClue(e.target.value)}
-            placeholder="Opsional: tulis petunjuk singkat..."
+            placeholder="Petunjuk 1 kata (opsional)"
             maxLength={32}
             className="w-full max-w-sm min-h-[48px] rounded-xl border-2 border-[#E2E8F0] bg-[#FFFBF2] px-3 text-center font-bold text-[#1A2238]"
           />
+          {clueError && (
+            <p className="text-xs font-extrabold text-[#D55E00] text-center">{clueError}</p>
+          )}
           <TactileButton
             variant="primary"
             onClick={() => {
+              const trimmed = clue.trim();
+              if (trimmed && /\d|persen|derajat|mentok/i.test(trimmed)) {
+                soundEngine.play('wrong');
+                setClueError('Petunjuk tidak boleh memakai angka, persen, atau arah langsung!');
+                return;
+              }
+              setClueError(null);
               soundEngine.play('tap');
-              setPhase('GUESS');
+              setValidActions((prev) => {
+                const next = [...prev] as [number, number, number];
+                next[psychicIdx] += 1;
+                return next;
+              });
+              setPhase('HANDOFF_GUESS');
             }}
             className="w-full max-w-sm"
           >
-            Tutup Target &amp; Giliran Penebak
+            Sembunyikan Target
           </TactileButton>
         </div>
       </div>
+    );
+  }
+
+  if (phase === 'HANDOFF_GUESS') {
+    const nextGuesser = players[((psychicIdx + 1) % 3) as PlayerIndex];
+    return (
+      <PrivacyHandoff
+        player={nextGuesser}
+        subtitle="Giliran penebak"
+        warningText="Putar jarum bersama."
+        buttonLabel="Mulai Tebak"
+        onUnlock={() => setPhase('GUESS')}
+      />
     );
   }
 
@@ -323,7 +379,7 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
         <div className="mb-surface p-4 text-center flex flex-col items-center gap-3">
           <div className="flex items-center justify-between w-full text-xs font-extrabold text-[#4A5568]">
             <span>Ronde {roundIdx + 1}/{TOTAL_ROUNDS}</span>
-            <span className="text-[#0072B2]">Skor Tim: {teamScore}</span>
+            <span className="text-[#0072B2]">★ {teamScore}</span>
           </div>
           {clue.trim() ? (
             <div className="rounded-xl bg-[#FFFBF2] border-2 border-[#E2E8F0] px-4 py-2 text-lg font-black text-[#1A2238]">
@@ -346,8 +402,8 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
             >
               <ChevronLeft className="w-6 h-6" />
             </button>
-            <span className="min-w-[64px] text-base font-black tabular-nums text-[#1A2238]">
-              {Math.round(guessAngle)}°
+            <span className="text-xs font-extrabold text-[#4A5568] px-2">
+              Geser jarum
             </span>
             <button
               type="button"
@@ -361,7 +417,7 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
 
           <TactileButton variant="correct" onClick={handleLockGuess} className="w-full max-w-sm">
             <Lock className="w-5 h-5" />
-            Kunci Jawaban!
+            Kunci
           </TactileButton>
         </div>
       </div>
@@ -373,7 +429,7 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
     <div className="flex-1 flex flex-col gap-4 py-2">
       <div className="mb-surface p-5 text-center flex flex-col items-center gap-3">
         <span className="text-xs font-extrabold uppercase tracking-wider text-[#4A5568]">
-          Hasil Ronde {roundIdx + 1} / {TOTAL_ROUNDS}
+          R{roundIdx + 1}/{TOTAL_ROUNDS}
         </span>
         <div
           className={`rounded-2xl px-5 py-2 text-2xl font-black ${
@@ -393,7 +449,7 @@ export const WavelengthCoop: React.FC<MiniGameProps> = ({
           Total Tim: <strong className="text-[#1A2238]">{teamScore}</strong> / {MAX_SCORE}
         </p>
         <TactileButton variant="primary" onClick={handleNextRound} className="w-full max-w-sm">
-          {roundIdx + 1 >= TOTAL_ROUNDS ? 'Lihat Hasil Akhir' : 'Lanjut Ronde Berikutnya'}
+          {roundIdx + 1 >= TOTAL_ROUNDS ? 'Hasil Akhir' : 'Lanjut'}
         </TactileButton>
       </div>
     </div>

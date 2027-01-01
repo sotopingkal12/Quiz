@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Compass,
+  Download,
   Eye,
   Gamepad2,
+  Gavel,
   Layers,
   Link2,
   MessageSquare,
@@ -15,10 +17,18 @@ import {
   Smartphone,
   Sparkles,
   Users,
+  X,
 } from 'lucide-react';
 import type { DifficultyFilter, MiniGameId, MiniGameMeta, Player, WordPack } from '../types/game';
 import { soundEngine } from '../audio/soundEngine';
 import { PlayerBadge } from './PlayerBadge';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+const PWA_DISMISS_KEY = 'mb_pwa_banner_dismissed';
 
 export interface HomeLobbyProps {
   players: [Player, Player, Player];
@@ -63,6 +73,7 @@ const GAME_VISUALS: Record<string, GameVisual> = {
   wavelength_coop: { bg: '#0F766E', lip: '#0B524C', ink: '#FFFFFF', cardAccent: '#0F766E' },
   just_one_coop: { bg: '#B45309', lip: '#853D06', ink: '#FFFFFF', cardAccent: '#B45309' },
   tebak_gambar_tipuan: { bg: '#2563EB', lip: '#1D4ED8', ink: '#FFFFFF', cardAccent: '#2563EB' },
+  tawar_rahasia: { bg: '#7C3AED', lip: '#5B21B6', ink: '#FFFFFF', cardAccent: '#7C3AED' },
 };
 
 const DEFAULT_VISUAL: GameVisual = {
@@ -90,6 +101,8 @@ function renderGameIcon(iconName: string, className = 'w-6 h-6') {
       return <MessageSquare className={className} />;
     case 'palette':
       return <Palette className={className} />;
+    case 'gavel':
+      return <Gavel className={className} />;
     default:
       return <Gamepad2 className={className} />;
   }
@@ -110,6 +123,73 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
   onSelectGame,
 }) => {
   const hasAnyScore = players.some((p) => p.score > 0);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandalone, setIsStandalone] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+    );
+  });
+  const [bannerDismissed, setBannerDismissed] = useState<boolean>(() => {
+    try {
+      return window.sessionStorage.getItem(PWA_DISMISS_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mql = window.matchMedia?.('(display-mode: standalone)');
+    const onDisplayChange = () => {
+      if (mql?.matches) {
+        setIsStandalone(true);
+        setInstallPrompt(null);
+      }
+    };
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => {
+      setIsStandalone(true);
+      setInstallPrompt(null);
+    };
+
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    mql?.addEventListener?.('change', onDisplayChange);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+      mql?.removeEventListener?.('change', onDisplayChange);
+    };
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (!installPrompt) return;
+    soundEngine.play('tap');
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        setInstallPrompt(null);
+      }
+    } catch {
+      // Ignore if prompt cannot be shown
+    }
+  };
+
+  const handleDismissInstall = () => {
+    soundEngine.play('tap');
+    setBannerDismissed(true);
+    try {
+      window.sessionStorage.setItem(PWA_DISMISS_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
   const allPackChips = [
     ...STARTER_PACK_CHIPS,
     ...customPacks.map((p) => ({ id: p.id, label: p.title })),
@@ -128,14 +208,12 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
           <div className="flex flex-col gap-1 min-w-0">
             <h1 className="mb-hero-title text-white">Main Bertiga!</h1>
             <p className="text-xs font-semibold text-white/85 leading-snug">
-              1 HP untuk 3 pemain keluarga (SD–SMP). Offline &amp; tanpa iklan.
+              3 pemain · 1 HP · Offline
             </p>
             <div className="flex flex-wrap items-center gap-x-2 text-[11px] font-bold text-[#F5C754] pt-0.5">
               <span>{games.length} game</span>
               <span aria-hidden="true" className="text-white/40">·</span>
               <span>{totalWordsLabel}</span>
-              <span aria-hidden="true" className="text-white/40">·</span>
-              <span>Sensor &amp; getar</span>
             </div>
           </div>
 
@@ -213,7 +291,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
               className="inline-flex items-center gap-1.5 min-h-[44px] rounded-xl bg-[#0072B2] px-3.5 text-xs font-extrabold text-white whitespace-nowrap shadow-[0_3px_0_#005586] active:translate-y-0.5 active:shadow-[0_1px_0_#005586] transition-[transform,box-shadow]"
             >
               <Pencil className="w-3.5 h-3.5" />
-              Ubah Nama
+              Edit
             </button>
           </div>
         </div>
@@ -240,9 +318,9 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
           <PartyPopper className="w-6 h-6" />
         </div>
         <div className="min-w-0 flex-1 leading-tight">
-          <div className="text-base font-black tracking-tight">Mode Pesta Medley</div>
+          <div className="text-base font-black tracking-tight">Medley 3 Ronde</div>
           <div className="text-xs font-bold text-[#1A2238]/85 mt-0.5">
-            Acak 3 ronde seru · R3 selalu Kompetitif
+            3 game acak beruntun
           </div>
         </div>
         <ArrowRight className="w-5 h-5 shrink-0" />
@@ -260,7 +338,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 items-stretch">
+        <div className="grid grid-cols-2 landscape:grid-cols-3 gap-3 items-stretch">
           {games.map((game) => {
             const visual = GAME_VISUALS[game.id] ?? DEFAULT_VISUAL;
             const isCoop = game.mode === 'COOP';
@@ -300,26 +378,58 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
                   </span>
                 </div>
 
-                <div className="flex flex-col gap-1 flex-1 min-w-0">
+                <div className="flex flex-col gap-0.5 flex-1 min-w-0">
                   <span className="text-sm font-black text-[#1A2238] leading-snug tracking-tight">
                     {game.title}
                   </span>
-                  <p className="text-[11px] font-semibold text-[#4A5568] leading-snug">
+                  <p className="text-[11px] font-semibold text-[#4A5568] leading-snug line-clamp-1">
                     {game.subtitle}
                   </p>
-                </div>
-
-                <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-[#EFE6D4] w-full">
-                  <span className="text-[10px] font-bold text-[#64748B] truncate">
-                    {game.tags.slice(0, 2).join(' · ')}
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5 text-[#0072B2] shrink-0" />
                 </div>
               </button>
             );
           })}
         </div>
       </section>
+
+      {/* Chrome PWA Install Banner (auto-hidden when already installed) */}
+      {!isStandalone && !bannerDismissed && installPrompt && (
+        <section
+          aria-label="Pasang aplikasi MainBertiga di HP"
+          className="mb-surface p-3.5 border-2 border-[#0072B2]/25 bg-[#F0F7FC] flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-[#0072B2] text-white flex items-center justify-center shrink-0 shadow-[0_2px_0_#005586]">
+              <Download className="w-5 h-5" />
+            </span>
+            <div className="flex flex-col min-w-0">
+              <span className="text-sm font-black text-[#1A2238] leading-tight">
+                Pasang Aplikasi
+              </span>
+              <span className="text-xs font-semibold text-[#4A5568] leading-snug">
+                Layar penuh &amp; offline.
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              className="min-h-[44px] px-3.5 rounded-xl bg-[#0072B2] text-white text-xs font-black shadow-[0_3px_0_#005586] active:translate-y-0.5 whitespace-nowrap"
+            >
+              Pasang
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissInstall}
+              aria-label="Tutup ajakan pasang aplikasi"
+              className="min-w-[40px] min-h-[44px] rounded-xl text-[#64748B] hover:bg-black/5 flex items-center justify-center"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Pack & Difficulty Controls (Thumb-accessible below game shelf) */}
       <section className="mb-surface p-3.5 flex flex-col gap-3.5">
@@ -338,7 +448,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
               className="inline-flex items-center gap-1 min-h-[44px] rounded-xl bg-[#0072B2]/10 px-3 text-xs font-extrabold text-[#0072B2] whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
-              Deck Sendiri
+              Baru
             </button>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -367,7 +477,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
         </div>
 
         <div className="flex flex-col gap-2">
-          <span className="text-sm font-black text-[#1A2238]">Tingkat Kesulitan</span>
+          <span className="text-sm font-black text-[#1A2238]">Level</span>
           <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#F6EFE2] rounded-xl">
             {DIFFICULTY_OPTIONS.map((opt) => {
               const selected = difficultyFilter === opt.value;

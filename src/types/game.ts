@@ -27,7 +27,8 @@ export type MiniGameId =
   | 'bunglon'
   | 'wavelength_coop'
   | 'just_one_coop'
-  | 'tebak_gambar_tipuan';
+  | 'tebak_gambar_tipuan'
+  | 'tawar_rahasia';
 
 export interface MiniGameMeta {
   id: MiniGameId;
@@ -104,12 +105,46 @@ export interface DrawfulPrompt {
   decoyPool: [string, string]; // >= 2 pre-written Indonesian decoys
 }
 
+export type KartuTakdirId =
+  | 'POIN_GANDA'
+  | 'TAHTA_TERBALIK'
+  | 'RAMPAS_MAHKOTA'
+  | 'AMAN_BERSAMA'
+  | 'TANGAN_LEMAH'
+  | 'KABUT_RAHASIA';
+
+export type KartuTakdirCategory = 'SCORE' | 'RULE';
+
+export interface KartuTakdirDef {
+  id: KartuTakdirId;
+  title: string;
+  badge: string;
+  subtitle: string;
+  iconName: 'Zap' | 'ArrowDownUp' | 'Crown' | 'ShieldCheck' | 'Hand' | 'EyeOff';
+  category: KartuTakdirCategory;
+  appliesToCompetitive: boolean;
+  appliesToCoop: boolean;
+}
+
+export interface MedleyRoundMeta {
+  roundIndex: number;
+  points: [number, number, number];
+  cardId: KartuTakdirId | null;
+  takdirNote: string | null;
+  catchUpApplied: boolean;
+}
+
 export interface MedleyState {
   active: boolean;
   queue: MiniGameId[]; // length 3; max 1 COOP game, NEVER in index 2 (Round 3)
   currentIndex: number;
   medleyPoints: [number, number, number];
   completedResults: RoundCompletePayload[];
+  activeTakdirCard?: KartuTakdirId | null;
+  takdirHistory?: (KartuTakdirId | null)[];
+  pendingTakdirChoices?: [KartuTakdirId, KartuTakdirId] | null;
+  pendingTakdirPicker?: PlayerIndex | 'TIE_AUTO' | null;
+  lastRoundMeta?: MedleyRoundMeta | null;
 }
 
 export interface AppSettings {

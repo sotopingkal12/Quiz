@@ -1,17 +1,20 @@
 import type { AppSettings } from '../types/game';
 
-export type SoundKey = 'tap' | 'tick' | 'correct' | 'skip' | 'roundOver' | 'fanfare';
+export type SoundKey = 'tap' | 'tick' | 'correct' | 'wrong' | 'skip' | 'roundOver' | 'fanfare';
 
 interface SoundOptions {
   /** For `tick`, set true on the final "GO" cue (1046.50 Hz, 220 ms). */
   go?: boolean;
+  /** Set false to suppress device vibration for this cue (e.g. passive countdown ticks on forehead). */
+  haptic?: boolean;
 }
 
 const HAPTIC_PATTERNS: Record<SoundKey, number | number[]> = {
   tap: 14,
-  tick: 20,
-  correct: [28, 30, 42],
-  skip: [30],
+  tick: 18,
+  correct: [28, 30, 48],
+  wrong: [90, 45, 90],
+  skip: [32],
   roundOver: [45, 45, 70],
   fanfare: [30, 30, 30, 30, 90],
 };
@@ -73,10 +76,6 @@ class SoundEngine {
     }
   }
 
-  isVibrationSupported(): boolean {
-    return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
-  }
-
   /**
    * Fires device vibration when enabled in settings. Returns true if the browser accepted the pattern.
    * Note: Unsupported on iOS/iPadOS Safari (WebKit); safe no-op there.
@@ -91,11 +90,6 @@ class SoundEngine {
       // Unsupported on iOS Safari or blocked by browser policy
     }
     return false;
-  }
-
-  /** Explicit user-triggered haptic test for the Settings drawer. */
-  testVibration(): boolean {
-    return this.vibrate([45, 35, 70], true);
   }
 
   private playTone(params: {
@@ -144,9 +138,10 @@ class SoundEngine {
   }
 
   play(key: SoundKey, options?: SoundOptions): void {
-    // Haptics run independently from soundEnabled so players still feel vibration when muted!
-    const hapticPattern = key === 'tick' && options?.go ? 38 : HAPTIC_PATTERNS[key];
-    this.vibrate(hapticPattern);
+    if (options?.haptic !== false) {
+      const hapticPattern = key === 'tick' && options?.go ? 36 : HAPTIC_PATTERNS[key];
+      this.vibrate(hapticPattern);
+    }
 
     if (!this.soundEnabled) return;
     this.unlockAudio();
@@ -222,6 +217,29 @@ class SoundEngine {
           attackMs: 8,
           decayMs: 180,
           gainPeak: 0.12,
+        });
+        break;
+
+      case 'wrong':
+        this.playTone({
+          type: 'sawtooth',
+          startFreq: 185,
+          endFreq: 140,
+          startTime: now,
+          attackMs: 8,
+          decayMs: 95,
+          gainPeak: 0.16,
+          lowPassHz: 620,
+        });
+        this.playTone({
+          type: 'sawtooth',
+          startFreq: 150,
+          endFreq: 110,
+          startTime: now + 0.115,
+          attackMs: 8,
+          decayMs: 135,
+          gainPeak: 0.18,
+          lowPassHz: 560,
         });
         break;
 
