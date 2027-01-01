@@ -81,13 +81,13 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
 
   const feedbackTimerRef = useRef<number | null>(null);
   const cardTiltRef = useRef<HTMLDivElement | null>(null);
-  const gaugeMarkerRef = useRef<HTMLDivElement | null>(null);
   const tiltGlowLeftRef = useRef<HTMLDivElement | null>(null);
   const tiltGlowRightRef = useRef<HTMLDivElement | null>(null);
   const sensorActiveRef = useRef<boolean>(false);
   const feedbackActiveRef = useRef<boolean>(false);
   const lastAnswerAtRef = useRef<number>(0);
   const usedCardIdsRef = useRef<Set<string>>(new Set());
+  const handleAnswerRef = useRef<(dir: 'BENAR' | 'LEWAT') => void>(() => undefined);
 
   const guesserIdx = ((turnOffset + turnStep) % 3) as PlayerIndex;
   const guesser = players[guesserIdx];
@@ -110,16 +110,13 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
   const applyTiltVisuals = useCallback((normalized: number) => {
     const n = Math.max(-1, Math.min(1, normalized));
     if (cardTiltRef.current) {
-      cardTiltRef.current.style.transform = `translate3d(${n * 18}px, ${Math.abs(n) * -4}px, 0) rotate(${n * 6}deg)`;
-    }
-    if (gaugeMarkerRef.current) {
-      gaugeMarkerRef.current.style.transform = `translate3d(${n * 46}%, -50%, 0)`;
+      cardTiltRef.current.style.transform = `perspective(800px) translate3d(0, ${n * 22}px, 0) rotateX(${-n * 14}deg)`;
     }
     if (tiltGlowLeftRef.current) {
-      tiltGlowLeftRef.current.style.opacity = n < -0.1 ? String(Math.min(1, (-n - 0.1) * 1.15)) : '0';
+      tiltGlowLeftRef.current.style.opacity = n < -0.1 ? String(Math.min(1, (-n - 0.1) * 1.2)) : '0';
     }
     if (tiltGlowRightRef.current) {
-      tiltGlowRightRef.current.style.opacity = n > 0.1 ? String(Math.min(1, (n - 0.1) * 1.15)) : '0';
+      tiltGlowRightRef.current.style.opacity = n > 0.1 ? String(Math.min(1, (n - 0.1) * 1.2)) : '0';
     }
   }, []);
 
@@ -250,7 +247,7 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
         if (!sensorActiveRef.current) {
           applyTiltVisuals(0);
         }
-      }, 280);
+      }, 480);
 
       soundEngine.play(dir === 'BENAR' ? 'correct' : 'skip');
       const label =
@@ -269,7 +266,11 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
     setTurnState((prev) => undoLastTebakAnswer(prev));
   };
 
-  // Live tilt sensor subscription with direct ref-driven 60Hz card & gauge feedback
+  useEffect(() => {
+    handleAnswerRef.current = handleAnswer;
+  }, [handleAnswer]);
+
+  // Live tilt sensor subscription (stable across cards so hysteresis & motion visuals never reset mid-turn)
   useEffect(() => {
     if (phase !== 'PLAYING' || isPaused) return;
     sensorActiveRef.current = false;
@@ -292,24 +293,24 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
         }
       },
       onTrigger: (dir) => {
-        handleAnswer(dir);
+        handleAnswerRef.current(dir);
       },
     });
     return () => {
       unsubscribe();
       applyTiltVisuals(0);
     };
-  }, [phase, isPaused, baselineZ, baselineBeta, invertTilt, handleAnswer, applyTiltVisuals]);
+  }, [phase, isPaused, baselineZ, baselineBeta, invertTilt, applyTiltVisuals]);
 
   // Desktop keyboard fallback (ArrowLeft = LEWAT, ArrowRight = BENAR)
   useEffect(() => {
     if (phase !== 'PLAYING' || isPaused) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
-      if (e.key === 'ArrowLeft') {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
         e.preventDefault();
         handleAnswer('LEWAT');
-      } else if (e.key === 'ArrowRight') {
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
         e.preventDefault();
         handleAnswer('BENAR');
       }
@@ -395,7 +396,7 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
         subtitle={`Giliran ${turnStep + 1}/3`}
         warningText="Pegang di dahi."
         buttonLabel={`Siap, ${guesser.name}!`}
-        onUnlock={() => setPhase('CALIBRATE')}
+        onUnlock={() => { void requestMotionPermission(); setPhase('CALIBRATE'); }}
       />
     );
   }
@@ -560,15 +561,27 @@ export const TebakDiKepala: React.FC<MiniGameProps> = ({
           <div
             ref={tiltGlowLeftRef}
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#E69F00]/45 via-[#E69F00]/12 to-transparent pointer-events-none transition-opacity duration-75"
+            className="absolute inset-0 bg-gradient-to-b from-[#E69F00]/55 via-[#E69F00]/15 to-transparent pointer-events-none transition-opacity duration-75"
             style={{ opacity: 0 }}
           />
           <div
             ref={tiltGlowRightRef}
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-l from-[#009E73]/45 via-[#009E73]/12 to-transparent pointer-events-none transition-opacity duration-75"
+            className="absolute inset-0 bg-gradient-to-t from-[#009E73]/55 via-[#009E73]/15 to-transparent pointer-events-none transition-opacity duration-75"
             style={{ opacity: 0 }}
           />
+          {feedback && (
+            <div
+              aria-live="assertive"
+              className={`absolute inset-0 z-10 flex items-center justify-center font-black text-4xl sm:text-5xl tracking-tight mb-pop-in ${
+                feedback === 'BENAR'
+                  ? 'bg-[#009E73] text-white'
+                  : 'bg-[#E69F00] text-[#1A2238]'
+              }`}
+            >
+              {feedback === 'BENAR' ? 'BENAR!' : 'LEWAT!'}
+            </div>
+          )}
 
           {turnState.streak >= 2 && (
             <span className="absolute top-3 right-3 rounded-lg bg-[#D55E00] text-white px-2 py-0.5 text-xs font-black tabular-nums">

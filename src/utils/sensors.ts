@@ -34,13 +34,13 @@ export interface CalibrationResult {
 }
 
 export const LOW_PASS_ALPHA = 0.25;
-export const TRIGGER_THRESHOLD = 4.2;
-export const HYSTERESIS_RESET = 1.8;
+export const TRIGGER_THRESHOLD = 3.6;
+export const HYSTERESIS_RESET = 1.5;
 export const COOLDOWN_MS = 700;
 export const DEADBAND_RATIO = 0.06;
 
 /** Orientation fallback maps degrees to the same delta scale as acceleration z. */
-export const ORIENTATION_TRIGGER_DEG = 26;
+export const ORIENTATION_TRIGGER_DEG = 22;
 const ORIENTATION_SCALE = TRIGGER_THRESHOLD / ORIENTATION_TRIGGER_DEG;
 
 interface IOSDeviceMotionConstructor {
